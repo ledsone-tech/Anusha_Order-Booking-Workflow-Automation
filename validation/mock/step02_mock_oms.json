@@ -4,24 +4,24 @@
     "orders": [
       {"id": "MOCK-F10", "status": "New", "country": null, "flag": "Book from UK", "source": "WITHOUT REPLACEMENT"},
       {"id": "MOCK-F1", "status": "New", "country": "Deutschland", "flag": "Book from DE", "source": "WITHOUT REPLACEMENT"},
-      {"id": "MOCK-F2", "status": "New", "country": "UK", "flag": "Book from UK", "source": "WITHOUT REPLACEMENT"},
+      {"id": "MOCK-F2", "status": "New", "country": "United Kingdom", "flag": "Book from UK", "source": "WITHOUT REPLACEMENT"},
       {"id": "MOCK-F3", "status": "New", "country": "France métropolitaine", "flag": "Book from FR", "source": "WITHOUT REPLACEMENT"},
       {"id": "MOCK-F4", "status": "New", "country": "Netherlands", "flag": "Book from NL", "source": "WITHOUT REPLACEMENT"},
       {"id": "MOCK-F5", "status": "New", "country": "Belgium", "flag": "Book from DE", "source": "WITHOUT REPLACEMENT"},
-      {"id": "MOCK-F6", "status": "New", "country": "UK", "flag": "Book from US", "source": "WITHOUT REPLACEMENT"},
+      {"id": "MOCK-F6", "status": "New", "country": "United Kingdom", "flag": "Book from US", "source": "WITHOUT REPLACEMENT"},
       {"id": "MOCK-F7", "status": "New", "country": "US", "flag": "Book from US", "source": "WITHOUT REPLACEMENT"},
-      {"id": "MOCK-F8", "status": "New", "country": "UK", "flag": "Book from DE", "source": "WITHOUT REPLACEMENT"},
+      {"id": "MOCK-F8", "status": "New", "country": "United Kingdom", "flag": "Book from DE", "source": "WITHOUT REPLACEMENT"},
       {"id": "MOCK-F9", "status": "New", "country": "Deutschland", "flag": null, "source": "WITHOUT REPLACEMENT"}
     ]
   },
   "sources": {
     "page_state": "queue", "new_count": 5,
     "orders": [
-      {"id": "MOCK-S1", "status": "New", "country": "UK", "flag": "Book from UK", "source": "WITHOUT REPLACEMENT"},
-      {"id": "MOCK-S2", "status": "New", "country": "UK", "flag": "Book from UK", "source": "AMAZON"},
-      {"id": "MOCK-S3", "status": "New", "country": "UK", "flag": "Book from UK", "source": "REPLACEMENT"},
-      {"id": "MOCK-S4", "status": "New", "country": "UK", "flag": "Book from UK", "source": "RESEND"},
-      {"id": "MOCK-S5", "status": "New", "country": "UK", "flag": "Book from UK", "source": "FAIRE"}
+      {"id": "MOCK-S1", "status": "New", "country": "United Kingdom", "flag": "Book from UK", "source": "WITHOUT REPLACEMENT"},
+      {"id": "MOCK-S2", "status": "New", "country": "United Kingdom", "flag": "Book from UK", "source": "AMAZON"},
+      {"id": "MOCK-S3", "status": "New", "country": "United Kingdom", "flag": "Book from UK", "source": "REPLACEMENT"},
+      {"id": "MOCK-S4", "status": "New", "country": "United Kingdom", "flag": "Book from UK", "source": "RESEND"},
+      {"id": "MOCK-S5", "status": "New", "country": "United Kingdom", "flag": "Book from UK", "source": "FAIRE"}
     ]
   },
   "other_countries": {
@@ -35,29 +35,29 @@
   "status_filter": {
     "page_state": "queue", "new_count": 3,
     "orders": [
-      {"id": "MOCK-H1", "status": "Hold", "country": "UK", "flag": "Book from UK", "source": "WITHOUT REPLACEMENT"},
-      {"id": "MOCK-H2", "status": "In Progress", "country": "UK", "flag": "Book from UK", "source": "WITHOUT REPLACEMENT"},
-      {"id": "MOCK-H3", "status": "New", "country": "UK", "flag": "Book from UK", "source": "WITHOUT REPLACEMENT"}
+      {"id": "MOCK-H1", "status": "Hold", "country": "United Kingdom", "flag": "Book from UK", "source": "WITHOUT REPLACEMENT"},
+      {"id": "MOCK-H2", "status": "In Progress", "country": "United Kingdom", "flag": "Book from UK", "source": "WITHOUT REPLACEMENT"},
+      {"id": "MOCK-H3", "status": "New", "country": "United Kingdom", "flag": "Book from UK", "source": "WITHOUT REPLACEMENT"}
     ]
   },
   "duplicates": {
     "page_state": "queue", "new_count": 2,
     "orders": [
-      {"id": "MOCK-D1", "status": "New", "country": "UK", "flag": "Book from UK", "source": "WITHOUT REPLACEMENT"},
-      {"id": "MOCK-D1", "status": "New", "country": "UK", "flag": "Book from UK", "source": "WITHOUT REPLACEMENT"}
+      {"id": "MOCK-D1", "status": "New", "country": "United Kingdom", "flag": "Book from UK", "source": "WITHOUT REPLACEMENT"},
+      {"id": "MOCK-D1", "status": "New", "country": "United Kingdom", "flag": "Book from UK", "source": "WITHOUT REPLACEMENT"}
     ]
   },
   "empty": {"page_state": "queue", "new_count": 0, "orders": []},
   "count_mismatch": {
     "page_state": "queue", "new_count": 5,
     "orders": [
-      {"id": "MOCK-M1", "status": "New", "country": "UK", "flag": "Book from UK", "source": "WITHOUT REPLACEMENT"}
+      {"id": "MOCK-M1", "status": "New", "country": "United Kingdom", "flag": "Book from UK", "source": "WITHOUT REPLACEMENT"}
     ]
   },
   "count_missing": {
     "page_state": "queue",
     "orders": [
-      {"id": "MOCK-M2", "status": "New", "country": "UK", "flag": "Book from UK", "source": "WITHOUT REPLACEMENT"}
+      {"id": "MOCK-M2", "status": "New", "country": "United Kingdom", "flag": "Book from UK", "source": "WITHOUT REPLACEMENT"}
     ]
   },
   "unexpected_page": {"page_state": "login", "new_count": 0, "orders": []}

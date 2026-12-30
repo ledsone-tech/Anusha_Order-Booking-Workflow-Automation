@@ -16,6 +16,7 @@ Mock shapes (assumptions, not the real OMS schema; see U-3.5 / U-4.4):
 """
 import json
 import sys
+from datetime import datetime
 
 SOURCE = "FAIRE"   # verified Source option (data-maps/om-filter-ui.md)
 STATUS = "New"     # stated in the booking document: accepted Faire orders stay in New
@@ -24,6 +25,49 @@ SCOPES = (
     "all_faire_in_new",         # every FAIRE order currently in New
     "expected_list_only",       # only the orders a person accepted (from Step 3)
 )
+
+
+MAX_SNAPSHOT_AGE_SECONDS = 120   # staff work in the same queues; an old list is not trusted
+
+
+def _stale_problem(snapshot, now):
+    """`now` is a datetime given by the caller. None = offline/mock run: age is NOT checked."""
+    if now is None:
+        return None
+    raw = snapshot.get("captured_at")
+    if not raw:
+        return "cannot verify: snapshot has no captured_at, so its age is unknown"
+    try:
+        age = (now - datetime.fromisoformat(raw)).total_seconds()
+    except (ValueError, TypeError):
+        return "cannot verify: captured_at unreadable or in a different timezone"
+    if age < 0:
+        return "cannot verify: captured_at is in the future"
+    if age > MAX_SNAPSHOT_AGE_SECONDS:
+        return "snapshot is %d s old (max %d s); re-read the list" % (age, MAX_SNAPSHOT_AGE_SECONDS)
+    return None
+
+
+def _count_problem(count, rows_read, page_limit):
+    """Return a STOP reason if the list cannot be trusted, else None.
+    The OM page shows at most `page_limit` rows (seen live: badge 52, "Showing 50"),
+    so a full page with a bigger count means the list is incomplete."""
+    if count == rows_read:
+        return None
+    if page_limit is not None and rows_read >= page_limit and count > rows_read:
+        return ("list truncated: page shows %s of %s orders; narrow the filter until it fits one page"
+                % (rows_read, count))
+    return "cannot verify: displayed count %s != rows read %s" % (count, rows_read)
+
+
+def _in_source(order, snapshot):
+    """True if the order counts as SOURCE. The OM row shows the marketplace, not the Source
+    filter value, so a list captured WITH the OM Source filter applied declares it in
+    `om_source_filter` and that filter decides. The declaration is person-attested and
+    UNVERIFIED. Without it, the row's own `source` field must match."""
+    if snapshot.get("om_source_filter") == SOURCE:
+        return True
+    return order.get("source") == SOURCE
 
 
 def refuse_if_live(path):
@@ -41,7 +85,7 @@ def _stop(reason):
     return {"status": "STOP", "reason": reason, "moves_executed": 0}
 
 
-def plan(snapshot, scope, expected=None):
+def plan(snapshot, scope, expected=None, now=None):
     """Pure function: nothing passed in is modified; nothing is executed."""
     if scope not in SCOPES:
         raise ValueError("scope must be chosen by a person from %s" % (SCOPES,))
@@ -50,9 +94,15 @@ def plan(snapshot, scope, expected=None):
     if "new_count" not in snapshot:
         return _stop("cannot verify: New count missing")
     orders = snapshot.get("orders", [])
-    if snapshot["new_count"] != len(orders):
-        return _stop("cannot verify: displayed count %s != rows read %s"
-                     % (snapshot["new_count"], len(orders)))
+    problem = _count_problem(snapshot["new_count"], len(orders), snapshot.get("page_limit"))
+    if problem:
+        return _stop(problem)
+    declared = snapshot.get("om_source_filter")
+    if declared is not None and declared != SOURCE:
+        return _stop("list was filtered by Source %s, not %s" % (declared, SOURCE))
+    problem = _stale_problem(snapshot, now)
+    if problem:
+        return _stop(problem)
     if scope == "expected_list_only" and expected is None:
         return _stop("expected list required for scope expected_list_only")
     expected = expected or []
@@ -71,13 +121,13 @@ def plan(snapshot, scope, expected=None):
     # count FAIRE rows per ref to spot duplicate imports
     faire_rows = {}
     for o in orders:
-        if o.get("source") == SOURCE:
+        if _in_source(o, snapshot):
             faire_rows.setdefault(o.get("ref"), []).append(o)
 
     to_move, excluded, ambiguous, seen = [], [], [], set()
     for o in orders:
         ref = o.get("ref")
-        if o.get("source") != SOURCE:
+        if not _in_source(o, snapshot):
             excluded.append({"ref": ref, "reason": "source is %s, not FAIRE" % o.get("source")})
         elif o.get("status") != STATUS:
             excluded.append({"ref": ref, "reason": "not in New (%s)" % o.get("status")})
@@ -124,8 +174,24 @@ def plan(snapshot, scope, expected=None):
         "status": "OK", "scope": scope, "scope_verified": False, "overall": overall,
         "to_move": to_move, "held_back_until_synced": held_back, "not_yet_synced": not_yet,
         "wrong_status": wrong_status, "ambiguous": ambiguous, "excluded": excluded, "extra": extras,
-        "expected_duplicates": exp_dupes, "moves_executed": 0,
+        "expected_duplicates": exp_dupes, "moves_executed": 0, "age_checked": now is not None,
     }
+
+
+def reread_check(to_move, fresh_orders, key="ref", expected_status="New"):
+    """Run just before pressing Move, on a FRESH read of the list: every planned order must
+    still appear exactly once, in the expected status. Returns problems (empty = still safe).
+    Orders that arrived since the plan are ignored. Any other change: stop and re-plan."""
+    problems = []
+    for m in to_move:
+        rows = [o for o in fresh_orders if o.get(key) == m[key]]
+        if not rows:
+            problems.append({key: m[key], "problem": "no longer in the list (someone moved or changed it)"})
+        elif len(rows) > 1:
+            problems.append({key: m[key], "problem": "now appears more than once"})
+        elif rows[0].get("status") != expected_status:
+            problems.append({key: m[key], "problem": "status is now %s" % rows[0].get("status")})
+    return problems
 
 
 def format_report(name, r):
@@ -143,6 +209,8 @@ def format_report(name, r):
         lines.append("  ACCEPTED BUT NOT IN NEW (review): " + ", ".join(r["wrong_status"]))
     if r["expected_duplicates"]:
         lines.append("  Duplicate in accepted list: " + ", ".join(r["expected_duplicates"]))
+    if not r.get("age_checked"):
+        lines.append("  NOTE: snapshot age NOT checked (offline run); live use must pass `now`")
     return "\n".join(lines)
 
 

@@ -17,8 +17,20 @@ import sys
 
 # Step 2 filter, as stated in the booking document: DE, FR, NL, UK + Without Replacement.
 # Country labels are the confirmed OM UI labels (data-maps/om-filter-ui.md).
-STEP2_COUNTRIES = {"UK", "Deutschland", "France métropolitaine", "Netherlands"}
+STEP2_COUNTRIES = {"United Kingdom", "Deutschland", "France métropolitaine", "Netherlands"}
 STEP2_SOURCE = "WITHOUT REPLACEMENT"
+
+
+def _count_problem(count, rows_read, page_limit):
+    """Return a STOP reason if the list cannot be trusted, else None.
+    The OM page shows at most `page_limit` rows (seen live: badge 52, "Showing 50"),
+    so a full page with a bigger count means the list is incomplete."""
+    if count == rows_read:
+        return None
+    if page_limit is not None and rows_read >= page_limit and count > rows_read:
+        return ("list truncated: page shows %s of %s orders; narrow the filter until it fits one page"
+                % (rows_read, count))
+    return "cannot verify: displayed count %s != rows read %s" % (count, rows_read)
 
 
 def refuse_if_live(path):
@@ -44,14 +56,15 @@ def _verify(snap):
         return _stop("unexpected page: " + str(snap.get("page_state")))
     if "new_count" not in snap:
         return _stop("cannot verify: New count missing")
-    if snap["new_count"] != len(snap.get("new", [])):
-        return _stop("cannot verify: displayed count %s != rows read %s"
-                     % (snap["new_count"], len(snap.get("new", []))))
+    problem = _count_problem(snap["new_count"], len(snap.get("new", [])), snap.get("page_limit"))
+    if problem:
+        return _stop(problem)
     return None
 
 
-def _tag(order):
-    if order.get("country") in STEP2_COUNTRIES and order.get("source") == STEP2_SOURCE:
+def _tag(order, source_filtered=False):
+    # source_filtered: the list was captured with the OM Source filter applied (unverified claim)
+    if order.get("country") in STEP2_COUNTRIES and (source_filtered or order.get("source") == STEP2_SOURCE):
         return "matches Step 2 filter"
     return "outside Step 2 filter"
 
@@ -74,7 +87,7 @@ def check(snapshots):
             continue
         seen.add(o["id"])
         orders.append({"id": o["id"], "country": o.get("country"),
-                       "source": o.get("source"), "tag": _tag(o)})
+                       "source": o.get("source"), "tag": _tag(o, last.get("om_source_filter") == STEP2_SOURCE)})
 
     first_ids = {o["id"] for o in first["new"]}
     last_ids = {o["id"] for o in last["new"]}

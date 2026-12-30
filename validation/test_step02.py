@@ -87,10 +87,12 @@ class Step2Tests(unittest.TestCase):
             self.assertEqual(ids(r["to_move"]), ["MOCK-H3"])
             self.assertEqual(len(r["excluded"]), 2)
 
-    def test_duplicate_listed_once(self):
+    def test_duplicate_is_ambiguous_and_never_moved(self):
+        # Audit defect 2: a duplicated id was planned for moving; it must be left to a person.
         for mode in s2.MODES:
             r = self.p("duplicates", mode)
-            self.assertEqual((ids(r["to_move"]), r["duplicates"]), (["MOCK-D1"], ["MOCK-D1"]))
+            self.assertEqual((ids(r["to_move"]), ids(r["ambiguous"]), r["duplicates"]),
+                             ([], ["MOCK-D1"], ["MOCK-D1"]))
 
     def test_empty_list(self):
         for mode in s2.MODES:

@@ -20,6 +20,18 @@ import sys
 EXPECTED_STATUS = {"FAIRE": "New", "AVASAM": "In Progress"}
 
 
+def _count_problem(count, rows_read, page_limit):
+    """Return a STOP reason if the list cannot be trusted, else None.
+    The OM page shows at most `page_limit` rows (seen live: badge 52, "Showing 50"),
+    so a full page with a bigger count means the list is incomplete."""
+    if count == rows_read:
+        return None
+    if page_limit is not None and rows_read >= page_limit and count > rows_read:
+        return ("list truncated: page shows %s of %s orders; narrow the filter until it fits one page"
+                % (rows_read, count))
+    return "cannot verify: displayed count %s != rows read %s" % (count, rows_read)
+
+
 def refuse_if_live(path):
     if "://" in str(path):
         raise ValueError("Refused: Step 3 mock check accepts local files only (no URLs).")
@@ -42,9 +54,9 @@ def check(expected, om):
     if "order_count" not in om:
         return _stop("cannot verify: order count missing")
     orders = om.get("orders", [])
-    if om["order_count"] != len(orders):
-        return _stop("cannot verify: displayed count %s != rows read %s"
-                     % (om["order_count"], len(orders)))
+    problem = _count_problem(om["order_count"], len(orders), om.get("page_limit"))
+    if problem:
+        return _stop(problem)
     for e in expected:
         if e.get("source") not in EXPECTED_STATUS:
             return _stop("unsupported source in expected list: %s" % e.get("source"))
@@ -78,7 +90,8 @@ def check(expected, om):
         results.append({"source": key[0], "ref": key[1], "result": res,
                         "status": found[0].get("status") if len(found) == 1 else None})
 
-    # EXTRA: AVASAM/FAIRE orders sitting in the stated status but not in today's list
+    # EXTRA: informational only. Older orders legitimately sit in these statuses (In Progress holds
+    # hundreds), so extras never force REVIEW. Step 5 narrows scope to the upload; Step 4 has its own scope.
     extras = sorted(
         "%s/%s" % k for k, v in by_key.items()
         if k[0] in EXPECTED_STATUS and k not in exp_seen
@@ -88,7 +101,7 @@ def check(expected, om):
               for r in ("SYNCED", "NOT_YET", "WRONG_STATUS", "DUPLICATE_IN_OM")}
     if not exp:
         overall = "NOTHING_EXPECTED"
-    elif counts["WRONG_STATUS"] or counts["DUPLICATE_IN_OM"] or extras:
+    elif counts["WRONG_STATUS"] or counts["DUPLICATE_IN_OM"]:
         overall = "REVIEW"
     elif counts["NOT_YET"]:
         overall = "WAIT"
@@ -117,7 +130,7 @@ def format_report(name, r):
             lines.append("  %-15s %s/%s%s" % (x["result"], x["source"], x["ref"],
                                               " (status %s)" % x["status"] if x["status"] else ""))
     if r["extra"]:
-        lines.append("  EXTRA (not in expected list): " + ", ".join(r["extra"]))
+        lines.append("  EXTRA (not in this list; informational only): " + ", ".join(r["extra"]))
     if r["expected_duplicates"]:
         lines.append("  Duplicate in expected list: " + ", ".join(r["expected_duplicates"]))
     lines.append("  Step 4 candidates (list only): %s | Step 5 candidates (list only): %s"

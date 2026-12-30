@@ -15,13 +15,14 @@ Labels follow data-maps/om-filter-ui.md.
 """
 import json
 import sys
+from datetime import datetime
 
 # Lakshi's instruction: Booking Flags and Countries (DE/FR/NL/UK) + WITHOUT REPLACEMENT.
 MARKETS = {  # booking flag label -> country label
     "Book from DE": "Deutschland",
     "Book from FR": "France métropolitaine",
     "Book from NL": "Netherlands",
-    "Book from UK": "UK",
+    "Book from UK": "United Kingdom",
 }
 COUNTRIES = set(MARKETS.values())
 FLAGS = set(MARKETS)
@@ -38,6 +39,39 @@ MODES = (
 )
 
 
+MAX_SNAPSHOT_AGE_SECONDS = 120   # staff work in the same queues; an old list is not trusted
+
+
+def _stale_problem(snapshot, now):
+    """`now` is a datetime given by the caller. None = offline/mock run: age is NOT checked."""
+    if now is None:
+        return None
+    raw = snapshot.get("captured_at")
+    if not raw:
+        return "cannot verify: snapshot has no captured_at, so its age is unknown"
+    try:
+        age = (now - datetime.fromisoformat(raw)).total_seconds()
+    except (ValueError, TypeError):
+        return "cannot verify: captured_at unreadable or in a different timezone"
+    if age < 0:
+        return "cannot verify: captured_at is in the future"
+    if age > MAX_SNAPSHOT_AGE_SECONDS:
+        return "snapshot is %d s old (max %d s); re-read the list" % (age, MAX_SNAPSHOT_AGE_SECONDS)
+    return None
+
+
+def _count_problem(count, rows_read, page_limit):
+    """Return a STOP reason if the list cannot be trusted, else None.
+    The OM page shows at most `page_limit` rows (seen live: badge 52, "Showing 50"),
+    so a full page with a bigger count means the list is incomplete."""
+    if count == rows_read:
+        return None
+    if page_limit is not None and rows_read >= page_limit and count > rows_read:
+        return ("list truncated: page shows %s of %s orders; narrow the filter until it fits one page"
+                % (rows_read, count))
+    return "cannot verify: displayed count %s != rows read %s" % (count, rows_read)
+
+
 def refuse_if_live(path):
     if "://" in str(path):
         raise ValueError("Refused: Step 2 mock planner accepts local files only (no URLs).")
@@ -49,11 +83,11 @@ def load_cases(path):
         return json.load(fh)
 
 
-def _classify(order, mode):
+def _classify(order, mode, source_filtered=False):
     """Return (bucket, reason). bucket in {move, excluded, ambiguous}."""
     if order.get("status") != "New":
         return "excluded", "not in New (%s)" % order.get("status")
-    if order.get("source") != SOURCE:
+    if not (source_filtered or order.get("source") == SOURCE):
         return "excluded", "source is not WITHOUT REPLACEMENT"
     flag_ok = order.get("flag") in FLAGS
     country_ok = order.get("country") in COUNTRIES
@@ -74,8 +108,9 @@ def _classify(order, mode):
     return "excluded", "%s does not match (flag=%s, country=%s)" % (why, flag_ok, country_ok)
 
 
-def plan(snapshot, mode):
-    """Pure function: nothing in `snapshot` is modified; nothing is executed."""
+def plan(snapshot, mode, now=None):
+    """Pure function: nothing in `snapshot` is modified; nothing is executed.
+    `now`: datetime from the caller to enforce snapshot age (None = offline run, age NOT checked)."""
     if mode not in MODES:
         raise ValueError("mode must be chosen by a person from %s" % (MODES,))
     if snapshot.get("page_state", "queue") != "queue":
@@ -84,26 +119,58 @@ def plan(snapshot, mode):
     orders = snapshot.get("orders", [])
     if "new_count" not in snapshot:
         return {"status": "STOP", "reason": "cannot verify: New count missing", "moves_executed": 0}
-    if snapshot["new_count"] != len(orders):
-        return {"status": "STOP",
-                "reason": "cannot verify: displayed count %s != rows read %s"
-                          % (snapshot["new_count"], len(orders)),
-                "moves_executed": 0}
+    problem = _count_problem(snapshot["new_count"], len(orders), snapshot.get("page_limit"))
+    if problem:
+        return {"status": "STOP", "reason": problem, "moves_executed": 0}
+    declared = snapshot.get("om_source_filter")
+    if declared is not None and declared != SOURCE:
+        return {"status": "STOP", "moves_executed": 0,
+                "reason": "list was filtered by Source %s, not %s" % (declared, SOURCE)}
+    problem = _stale_problem(snapshot, now)
+    if problem:
+        return {"status": "STOP", "reason": problem, "moves_executed": 0}
+    source_filtered = declared == SOURCE
+
+    id_counts = {}
+    for o in orders:
+        id_counts[o["id"]] = id_counts.get(o["id"], 0) + 1
 
     seen, duplicates = set(), []
     out = {"to_move": [], "excluded": [], "ambiguous": []}
     for o in orders:
         if o["id"] in seen:
-            if o["id"] not in duplicates:
-                duplicates.append(o["id"])
             continue
         seen.add(o["id"])
-        bucket, reason = _classify(o, mode)
+        if id_counts[o["id"]] > 1:
+            # Same id twice: never moved, as in Steps 4 and 5. A person decides.
+            duplicates.append(o["id"])
+            out["ambiguous"].append({"id": o["id"], "reason": "duplicate rows in OM; person decides"})
+            continue
+        bucket, reason = _classify(o, mode, source_filtered)
         key = {"move": "to_move", "excluded": "excluded", "ambiguous": "ambiguous"}[bucket]
         out[key].append({"id": o["id"], "reason": reason})
     out.update({"status": "OK", "mode": mode, "mode_verified": False,
-                "duplicates": duplicates, "moves_executed": 0})
+                "duplicates": duplicates, "moves_executed": 0, "age_checked": now is not None,
+                "source_basis": "OM filter declared (UNVERIFIED)" if source_filtered else "row source field"})
     return out
+
+
+
+
+def reread_check(to_move, fresh_orders, key="id", expected_status="New"):
+    """Run just before pressing Move, on a FRESH read of the list: every planned order must
+    still appear exactly once, in the expected status. Returns problems (empty = still safe).
+    Orders that arrived since the plan are ignored. Any other change: stop and re-plan."""
+    problems = []
+    for m in to_move:
+        rows = [o for o in fresh_orders if o.get(key) == m[key]]
+        if not rows:
+            problems.append({key: m[key], "problem": "no longer in the list (someone moved or changed it)"})
+        elif len(rows) > 1:
+            problems.append({key: m[key], "problem": "now appears more than once"})
+        elif rows[0].get("status") != expected_status:
+            problems.append({key: m[key], "problem": "status is now %s" % rows[0].get("status")})
+    return problems
 
 
 def format_report(name, r):
@@ -116,6 +183,8 @@ def format_report(name, r):
             lines.append("  %-9s %s - %s" % (label, o["id"], o["reason"]))
     if r["duplicates"]:
         lines.append("  DUPLICATE ids: " + ", ".join(r["duplicates"]))
+    if not r.get("age_checked"):
+        lines.append("  NOTE: snapshot age NOT checked (offline run); live use must pass `now`")
     return "\n".join(lines)
 
 

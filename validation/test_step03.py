@@ -50,9 +50,10 @@ class Step3Tests(unittest.TestCase):
         r = self.res["A5_duplicate_in_om"]
         self.assertEqual((r["overall"], r["counts"]["DUPLICATE_IN_OM"]), ("REVIEW", 1))
 
-    def test_A6_extra_listed(self):
+    def test_A6_extra_listed_but_informational(self):
+        # Audit defect 6: extras are listed but no longer force REVIEW on their own.
         r = self.res["A6_extra_faire"]
-        self.assertEqual((r["overall"], r["extra"]), ("REVIEW", ["FAIRE/MOCK-FA9"]))
+        self.assertEqual((r["overall"], r["extra"]), ("READY", ["FAIRE/MOCK-FA9"]))
 
     def test_A7_nothing_expected(self):
         self.assertEqual(self.res["A7_nothing_expected"]["overall"], "NOTHING_EXPECTED")
