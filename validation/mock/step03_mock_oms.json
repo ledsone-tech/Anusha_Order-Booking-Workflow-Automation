@@ -1,0 +1,70 @@
+{
+  "A1_all_synced": {
+    "expected": [{"source": "FAIRE", "ref": "MOCK-FA1"}, {"source": "FAIRE", "ref": "MOCK-FA2"},
+                 {"source": "AVASAM", "ref": "MOCK-AV1"}, {"source": "AVASAM", "ref": "MOCK-AV2"}],
+    "om": {"page_state": "queue", "order_count": 4, "orders": [
+      {"source": "FAIRE", "ref": "MOCK-FA1", "status": "New"},
+      {"source": "FAIRE", "ref": "MOCK-FA2", "status": "New"},
+      {"source": "AVASAM", "ref": "MOCK-AV1", "status": "In Progress"},
+      {"source": "AVASAM", "ref": "MOCK-AV2", "status": "In Progress"}]}
+  },
+  "A2_faire_not_yet": {
+    "expected": [{"source": "FAIRE", "ref": "MOCK-FA1"}, {"source": "FAIRE", "ref": "MOCK-FA2"}],
+    "om": {"page_state": "queue", "order_count": 1, "orders": [
+      {"source": "FAIRE", "ref": "MOCK-FA1", "status": "New"}]}
+  },
+  "A3_faire_already_hold": {
+    "expected": [{"source": "FAIRE", "ref": "MOCK-FA1"}],
+    "om": {"page_state": "queue", "order_count": 1, "orders": [
+      {"source": "FAIRE", "ref": "MOCK-FA1", "status": "Hold"}]}
+  },
+  "A4_avasam_in_new": {
+    "expected": [{"source": "AVASAM", "ref": "MOCK-AV1"}],
+    "om": {"page_state": "queue", "order_count": 1, "orders": [
+      {"source": "AVASAM", "ref": "MOCK-AV1", "status": "New"}]}
+  },
+  "A5_duplicate_in_om": {
+    "expected": [{"source": "FAIRE", "ref": "MOCK-FA1"}],
+    "om": {"page_state": "queue", "order_count": 2, "orders": [
+      {"source": "FAIRE", "ref": "MOCK-FA1", "status": "New"},
+      {"source": "FAIRE", "ref": "MOCK-FA1", "status": "New"}]}
+  },
+  "A6_extra_faire": {
+    "expected": [{"source": "FAIRE", "ref": "MOCK-FA1"}],
+    "om": {"page_state": "queue", "order_count": 2, "orders": [
+      {"source": "FAIRE", "ref": "MOCK-FA1", "status": "New"},
+      {"source": "FAIRE", "ref": "MOCK-FA9", "status": "New"}]}
+  },
+  "A7_nothing_expected": {
+    "expected": [],
+    "om": {"page_state": "queue", "order_count": 0, "orders": []}
+  },
+  "A8_count_mismatch": {
+    "expected": [{"source": "FAIRE", "ref": "MOCK-FA1"}],
+    "om": {"page_state": "queue", "order_count": 5, "orders": [
+      {"source": "FAIRE", "ref": "MOCK-FA1", "status": "New"}]}
+  },
+  "A9_login_page": {
+    "expected": [{"source": "FAIRE", "ref": "MOCK-FA1"}],
+    "om": {"page_state": "login", "order_count": 0, "orders": []}
+  },
+  "A10_count_missing": {
+    "expected": [{"source": "FAIRE", "ref": "MOCK-FA1"}],
+    "om": {"page_state": "queue", "orders": [
+      {"source": "FAIRE", "ref": "MOCK-FA1", "status": "New"}]}
+  },
+  "A11_unsupported_source": {
+    "expected": [{"source": "AMAZON", "ref": "MOCK-AZ1"}],
+    "om": {"page_state": "queue", "order_count": 0, "orders": []}
+  },
+  "A12_expected_duplicate": {
+    "expected": [{"source": "FAIRE", "ref": "MOCK-FA1"}, {"source": "FAIRE", "ref": "MOCK-FA1"}],
+    "om": {"page_state": "queue", "order_count": 1, "orders": [
+      {"source": "FAIRE", "ref": "MOCK-FA1", "status": "New"}]}
+  },
+  "A13_faire_shipped": {
+    "expected": [{"source": "FAIRE", "ref": "MOCK-FA1"}],
+    "om": {"page_state": "queue", "order_count": 1, "orders": [
+      {"source": "FAIRE", "ref": "MOCK-FA1", "status": "Shipped"}]}
+  }
+}

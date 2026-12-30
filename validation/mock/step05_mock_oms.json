@@ -1,0 +1,223 @@
+{
+ "C1_mixed_sources": {
+  "snapshot": {
+   "page_state": "queue",
+   "queue_count": 5,
+   "uploaded_refs": [
+    "MOCK-AV1",
+    "MOCK-AV2"
+   ],
+   "orders": [
+    {
+     "ref": "MOCK-AV1",
+     "source": "AVASAM",
+     "status": "In Progress",
+     "country": "UK"
+    },
+    {
+     "ref": "MOCK-AV2",
+     "source": "AVASAM",
+     "status": "In Progress",
+     "country": "Deutschland"
+    },
+    {
+     "ref": "MOCK-AZ1",
+     "source": "AMAZON",
+     "status": "In Progress",
+     "country": "UK"
+    },
+    {
+     "ref": "MOCK-FA1",
+     "source": "FAIRE",
+     "status": "In Progress",
+     "country": "UK"
+    },
+    {
+     "ref": "MOCK-WR1",
+     "source": "WITHOUT REPLACEMENT",
+     "status": "In Progress",
+     "country": "UK"
+    }
+   ]
+  }
+ },
+ "C2_duplicate_avasam_row": {
+  "snapshot": {
+   "page_state": "queue",
+   "queue_count": 3,
+   "uploaded_refs": [
+    "MOCK-AV1",
+    "MOCK-AV2"
+   ],
+   "orders": [
+    {
+     "ref": "MOCK-AV1",
+     "source": "AVASAM",
+     "status": "In Progress",
+     "country": "UK"
+    },
+    {
+     "ref": "MOCK-AV1",
+     "source": "AVASAM",
+     "status": "In Progress",
+     "country": "UK"
+    },
+    {
+     "ref": "MOCK-AV2",
+     "source": "AVASAM",
+     "status": "In Progress",
+     "country": "UK"
+    }
+   ]
+  }
+ },
+ "C3_already_hold": {
+  "snapshot": {
+   "page_state": "queue",
+   "queue_count": 1,
+   "uploaded_refs": [
+    "MOCK-AV1"
+   ],
+   "orders": [
+    {
+     "ref": "MOCK-AV1",
+     "source": "AVASAM",
+     "status": "Hold",
+     "country": "UK"
+    }
+   ]
+  }
+ },
+ "C4_avasam_in_new": {
+  "snapshot": {
+   "page_state": "queue",
+   "queue_count": 2,
+   "uploaded_refs": [
+    "MOCK-AV1",
+    "MOCK-AV2"
+   ],
+   "orders": [
+    {
+     "ref": "MOCK-AV1",
+     "source": "AVASAM",
+     "status": "New",
+     "country": "UK"
+    },
+    {
+     "ref": "MOCK-AV2",
+     "source": "AVASAM",
+     "status": "In Progress",
+     "country": "UK"
+    }
+   ]
+  }
+ },
+ "C5_empty": {
+  "snapshot": {
+   "page_state": "queue",
+   "queue_count": 0,
+   "uploaded_refs": [
+    "MOCK-AV1"
+   ],
+   "orders": []
+  }
+ },
+ "C6_count_mismatch": {
+  "snapshot": {
+   "page_state": "queue",
+   "queue_count": 4,
+   "uploaded_refs": [
+    "MOCK-AV1"
+   ],
+   "orders": [
+    {
+     "ref": "MOCK-AV1",
+     "source": "AVASAM",
+     "status": "In Progress",
+     "country": "UK"
+    }
+   ]
+  }
+ },
+ "C7_login_page": {
+  "snapshot": {
+   "page_state": "login",
+   "queue_count": 0,
+   "uploaded_refs": [
+    "MOCK-AV1"
+   ],
+   "orders": []
+  }
+ },
+ "C8_count_missing": {
+  "snapshot": {
+   "page_state": "queue",
+   "uploaded_refs": [
+    "MOCK-AV1"
+   ],
+   "orders": [
+    {
+     "ref": "MOCK-AV1",
+     "source": "AVASAM",
+     "status": "In Progress",
+     "country": "UK"
+    }
+   ]
+  }
+ },
+ "C9_older_avasam_not_in_upload": {
+  "snapshot": {
+   "page_state": "queue",
+   "queue_count": 2,
+   "uploaded_refs": [
+    "MOCK-AV2"
+   ],
+   "orders": [
+    {
+     "ref": "MOCK-OLD1",
+     "source": "AVASAM",
+     "status": "In Progress",
+     "country": "UK"
+    },
+    {
+     "ref": "MOCK-AV2",
+     "source": "AVASAM",
+     "status": "In Progress",
+     "country": "UK"
+    }
+   ]
+  }
+ },
+ "C10_upload_not_fully_synced": {
+  "snapshot": {
+   "page_state": "queue",
+   "queue_count": 1,
+   "uploaded_refs": [
+    "MOCK-AV1",
+    "MOCK-AV2"
+   ],
+   "orders": [
+    {
+     "ref": "MOCK-AV1",
+     "source": "AVASAM",
+     "status": "In Progress",
+     "country": "UK"
+    }
+   ]
+  }
+ },
+ "C11_uploaded_refs_missing": {
+  "snapshot": {
+   "page_state": "queue",
+   "queue_count": 1,
+   "orders": [
+    {
+     "ref": "MOCK-AV1",
+     "source": "AVASAM",
+     "status": "In Progress",
+     "country": "UK"
+    }
+   ]
+  }
+ }
+}

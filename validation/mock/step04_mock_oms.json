@@ -1,0 +1,73 @@
+{
+  "B1_mixed_sources": {
+    "expected": [{"source": "FAIRE", "ref": "MOCK-FA1"}, {"source": "FAIRE", "ref": "MOCK-FA2"}, {"source": "FAIRE", "ref": "MOCK-FA3"}],
+    "snapshot": {"page_state": "queue", "new_count": 6, "orders": [
+      {"ref": "MOCK-FA1", "source": "FAIRE", "status": "New", "country": "UK"},
+      {"ref": "MOCK-FA2", "source": "FAIRE", "status": "New", "country": "Deutschland"},
+      {"ref": "MOCK-FA3", "source": "FAIRE", "status": "New", "country": "France métropolitaine"},
+      {"ref": "MOCK-AZ1", "source": "AMAZON", "status": "New", "country": "UK"},
+      {"ref": "MOCK-WR1", "source": "WITHOUT REPLACEMENT", "status": "New", "country": "UK"},
+      {"ref": "MOCK-AV1", "source": "AVASAM", "status": "New", "country": "UK"}]}
+  },
+  "B2_extra_faire": {
+    "expected": [{"source": "FAIRE", "ref": "MOCK-FA1"}],
+    "snapshot": {"page_state": "queue", "new_count": 2, "orders": [
+      {"ref": "MOCK-FA1", "source": "FAIRE", "status": "New", "country": "UK"},
+      {"ref": "MOCK-FA9", "source": "FAIRE", "status": "New", "country": "UK"}]}
+  },
+  "B3_not_all_synced": {
+    "expected": [{"source": "FAIRE", "ref": "MOCK-FA1"}, {"source": "FAIRE", "ref": "MOCK-FA2"}],
+    "snapshot": {"page_state": "queue", "new_count": 1, "orders": [
+      {"ref": "MOCK-FA1", "source": "FAIRE", "status": "New", "country": "UK"}]}
+  },
+  "B4_duplicate_faire_row": {
+    "expected": [{"source": "FAIRE", "ref": "MOCK-FA1"}, {"source": "FAIRE", "ref": "MOCK-FA2"}],
+    "snapshot": {"page_state": "queue", "new_count": 3, "orders": [
+      {"ref": "MOCK-FA1", "source": "FAIRE", "status": "New", "country": "UK"},
+      {"ref": "MOCK-FA1", "source": "FAIRE", "status": "New", "country": "UK"},
+      {"ref": "MOCK-FA2", "source": "FAIRE", "status": "New", "country": "UK"}]}
+  },
+  "B5_already_hold": {
+    "expected": [{"source": "FAIRE", "ref": "MOCK-FA1"}],
+    "snapshot": {"page_state": "queue", "new_count": 1, "orders": [
+      {"ref": "MOCK-FA1", "source": "FAIRE", "status": "Hold", "country": "UK"}]}
+  },
+  "B6_in_progress": {
+    "expected": [{"source": "FAIRE", "ref": "MOCK-FA1"}],
+    "snapshot": {"page_state": "queue", "new_count": 1, "orders": [
+      {"ref": "MOCK-FA1", "source": "FAIRE", "status": "In Progress", "country": "UK"}]}
+  },
+  "B7_empty": {
+    "expected": [],
+    "snapshot": {"page_state": "queue", "new_count": 0, "orders": []}
+  },
+  "B8_count_mismatch": {
+    "expected": [{"source": "FAIRE", "ref": "MOCK-FA1"}],
+    "snapshot": {"page_state": "queue", "new_count": 4, "orders": [
+      {"ref": "MOCK-FA1", "source": "FAIRE", "status": "New", "country": "UK"}]}
+  },
+  "B9_login_page": {
+    "expected": [{"source": "FAIRE", "ref": "MOCK-FA1"}],
+    "snapshot": {"page_state": "login", "new_count": 0, "orders": []}
+  },
+  "B10_count_missing": {
+    "expected": [{"source": "FAIRE", "ref": "MOCK-FA1"}],
+    "snapshot": {"page_state": "queue", "orders": [
+      {"ref": "MOCK-FA1", "source": "FAIRE", "status": "New", "country": "UK"}]}
+  },
+  "B11_unsupported_expected_source": {
+    "expected": [{"source": "AVASAM", "ref": "MOCK-AV1"}],
+    "snapshot": {"page_state": "queue", "new_count": 0, "orders": []}
+  },
+  "B13_hold_and_absent": {
+    "expected": [{"source": "FAIRE", "ref": "MOCK-FA1"}, {"source": "FAIRE", "ref": "MOCK-FA2"}, {"source": "FAIRE", "ref": "MOCK-FA3"}],
+    "snapshot": {"page_state": "queue", "new_count": 2, "orders": [
+      {"ref": "MOCK-FA1", "source": "FAIRE", "status": "Hold", "country": "UK"},
+      {"ref": "MOCK-FA3", "source": "FAIRE", "status": "New", "country": "UK"}]}
+  },
+  "B12_expected_duplicate": {
+    "expected": [{"source": "FAIRE", "ref": "MOCK-FA1"}, {"source": "FAIRE", "ref": "MOCK-FA1"}],
+    "snapshot": {"page_state": "queue", "new_count": 1, "orders": [
+      {"ref": "MOCK-FA1", "source": "FAIRE", "status": "New", "country": "UK"}]}
+  }
+}

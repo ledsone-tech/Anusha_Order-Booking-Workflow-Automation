@@ -1,0 +1,75 @@
+{
+  "T1_empty_new": [
+    {"page_state": "queue", "new_count": 0, "new": [],
+     "in_progress": [{"id": "MOCK-001", "country": "UK", "source": "AMAZON"},
+                     {"id": "MOCK-002", "country": "Deutschland", "source": "EBAY"},
+                     {"id": "MOCK-003", "country": "UK", "source": "SHOPIFY"}]}
+  ],
+  "T2_all_processed": [
+    {"page_state": "queue", "new_count": 0, "new": [],
+     "in_progress": [{"id": "MOCK-001", "country": "UK", "source": "AMAZON"},
+                     {"id": "MOCK-002", "country": "UK", "source": "EBAY"},
+                     {"id": "MOCK-003", "country": "Netherlands", "source": "SHOPIFY"},
+                     {"id": "MOCK-004", "country": "Deutschland", "source": "AMAZON"},
+                     {"id": "MOCK-005", "country": "UK", "source": "EBAY"}]}
+  ],
+  "T3_stuck_in_step2_scope": [
+    {"page_state": "queue", "new_count": 4,
+     "new": [{"id": "MOCK-101", "country": "Deutschland", "source": "WITHOUT REPLACEMENT"},
+             {"id": "MOCK-102", "country": "France métropolitaine", "source": "WITHOUT REPLACEMENT"},
+             {"id": "MOCK-103", "country": "Netherlands", "source": "WITHOUT REPLACEMENT"},
+             {"id": "MOCK-104", "country": "UK", "source": "WITHOUT REPLACEMENT"}],
+     "in_progress": []}
+  ],
+  "T4_stuck_outside_filter": [
+    {"page_state": "queue", "new_count": 2,
+     "new": [{"id": "MOCK-105", "country": "Italy", "source": "WITHOUT REPLACEMENT"},
+             {"id": "MOCK-106", "country": "UK", "source": "SHOPIFY"}],
+     "in_progress": []}
+  ],
+  "T5_faire_after_sync": [
+    {"page_state": "queue", "new_count": 1,
+     "new": [{"id": "MOCK-107", "country": "UK", "source": "FAIRE"}],
+     "in_progress": []}
+  ],
+  "T6_avasam_in_progress": [
+    {"page_state": "queue", "new_count": 0, "new": [],
+     "in_progress": [{"id": "MOCK-108", "country": "UK", "source": "AVASAM"}]}
+  ],
+  "T7_order_arrives_mid_check": [
+    {"page_state": "queue", "new_count": 2,
+     "new": [{"id": "MOCK-201", "country": "UK", "source": "WITHOUT REPLACEMENT"},
+             {"id": "MOCK-202", "country": "UK", "source": "WITHOUT REPLACEMENT"}],
+     "in_progress": []},
+    {"page_state": "queue", "new_count": 3,
+     "new": [{"id": "MOCK-201", "country": "UK", "source": "WITHOUT REPLACEMENT"},
+             {"id": "MOCK-202", "country": "UK", "source": "WITHOUT REPLACEMENT"},
+             {"id": "MOCK-203", "country": "Deutschland", "source": "WITHOUT REPLACEMENT"}],
+     "in_progress": []}
+  ],
+  "T8_order_leaves_mid_check": [
+    {"page_state": "queue", "new_count": 3,
+     "new": [{"id": "MOCK-301", "country": "UK", "source": "WITHOUT REPLACEMENT"},
+             {"id": "MOCK-302", "country": "UK", "source": "WITHOUT REPLACEMENT"},
+             {"id": "MOCK-303", "country": "UK", "source": "WITHOUT REPLACEMENT"}],
+     "in_progress": []},
+    {"page_state": "queue", "new_count": 2,
+     "new": [{"id": "MOCK-301", "country": "UK", "source": "WITHOUT REPLACEMENT"},
+             {"id": "MOCK-302", "country": "UK", "source": "WITHOUT REPLACEMENT"}],
+     "in_progress": [{"id": "MOCK-303", "country": "UK", "source": "WITHOUT REPLACEMENT"}]}
+  ],
+  "T9_duplicate_id": [
+    {"page_state": "queue", "new_count": 2,
+     "new": [{"id": "MOCK-109", "country": "UK", "source": "WITHOUT REPLACEMENT"},
+             {"id": "MOCK-109", "country": "UK", "source": "WITHOUT REPLACEMENT"}],
+     "in_progress": []}
+  ],
+  "T10_unexpected_page": [
+    {"page_state": "login", "new_count": 0, "new": [], "in_progress": []}
+  ],
+  "T11_unreadable_count": [
+    {"page_state": "queue",
+     "new": [{"id": "MOCK-401", "country": "UK", "source": "WITHOUT REPLACEMENT"}],
+     "in_progress": []}
+  ]
+}
