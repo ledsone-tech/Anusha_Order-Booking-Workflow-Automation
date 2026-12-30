@@ -6,8 +6,9 @@ Takes a snapshot of the New queue from a LOCAL JSON file and lists which
 FAIRE orders WOULD be moved to Hold. It executes no move, clicks nothing,
 writes no file, uses no network, and refuses live URLs.
 
-Which Faire orders count (all FAIRE in New, or only the ones a person accepted
-today) is UNVERIFIED, so `scope` is a required argument with no default.
+Scope follows the document: only the order(s) a person ACCEPTED in Faire, after they
+have synced. The scope "all_faire_in_new" is NOT in the document and is REFUSED (fail
+closed: plan() returns STOP, no plan is produced). `scope` has no default.
 
 Mock shapes (assumptions, not the real OMS schema; see U-3.5 / U-4.4):
   snapshot: {"page_state": "queue", "new_count": N,
@@ -21,10 +22,8 @@ from datetime import datetime
 SOURCE = "FAIRE"   # verified Source option (data-maps/om-filter-ui.md)
 STATUS = "New"     # stated in the booking document: accepted Faire orders stay in New
 
-SCOPES = (
-    "all_faire_in_new",         # every FAIRE order currently in New
-    "expected_list_only",       # only the orders a person accepted (from Step 3)
-)
+SCOPES = ("expected_list_only",)   # only the orders a person accepted in Faire (from Step 3)
+REFUSED_SCOPES = ("all_faire_in_new",)   # not in the document: never planned
 
 
 MAX_SNAPSHOT_AGE_SECONDS = 120   # staff work in the same queues; an old list is not trusted
@@ -87,6 +86,8 @@ def _stop(reason):
 
 def plan(snapshot, scope, expected=None, now=None):
     """Pure function: nothing passed in is modified; nothing is executed."""
+    if scope in REFUSED_SCOPES:
+        return _stop("scope %s refused: the document moves only the orders accepted in Faire" % scope)
     if scope not in SCOPES:
         raise ValueError("scope must be chosen by a person from %s" % (SCOPES,))
     if snapshot.get("page_state") != "queue":
@@ -175,6 +176,7 @@ def plan(snapshot, scope, expected=None, now=None):
         "to_move": to_move, "held_back_until_synced": held_back, "not_yet_synced": not_yet,
         "wrong_status": wrong_status, "ambiguous": ambiguous, "excluded": excluded, "extra": extras,
         "expected_duplicates": exp_dupes, "moves_executed": 0, "age_checked": now is not None,
+
     }
 
 
@@ -215,6 +217,9 @@ def format_report(name, r):
 
 
 def main(argv):
+    if len(argv) == 3 and argv[2] in REFUSED_SCOPES:
+        print("Refused: scope %s is not in the document (accepted Faire orders only)" % argv[2])
+        return 2
     if len(argv) != 3 or argv[2] not in SCOPES:
         print("usage: step04_plan.py <local mock json> <scope: %s>" % " | ".join(SCOPES))
         return 2

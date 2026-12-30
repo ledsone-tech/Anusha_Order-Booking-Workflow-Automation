@@ -8,7 +8,7 @@ Use the OM's own filters, saved views and move control, operated by a person (or
 ## 1. Gates before any live step
 | # | Gate | State |
 |---|---|---|
-| G1 | Lakshi confirmation (`documentation/phase1-lakshi-confirmation.md`) | Workflow approved (section D). Per-question answers still open |
+| G1 | Lakshi confirmation (`documentation/phase1-lakshi-confirmation.md`) | Workflow approved (section A). Per-question answers still open |
 | G2 | Passing mock tests, Steps 1–5 | PASS (76 tests, mock only) |
 | G3 | Site owner / shared-system policy allows automation (CLAUDE.md §4.7) | Unconfirmed |
 | G4 | Person-only login, no credentials handled by Claude | Rule in force |
@@ -30,7 +30,7 @@ Step 2 follows the same ladder (one order, small batch, rest). Steps 3 (uploads,
 - L4-L6: exactly the approved orders changed; counts before/after match; no duplicates; read-back shown.
 
 ## 4. Sign-off checklist (Phase 1 complete only when all are ticked)
-- [x] Lakshi approved the Step 1-5 workflow (section D)
+- [x] Lakshi approved the Step 1-5 workflow (section A)
 - [ ] Lakshi answered the open questions (U-1.x to U-5.x)
 - [ ] Real OM behaviour verified (L1-L3) and `data-maps/` updated
 - [ ] Live trials passed (L4-L6) with evidence kept out of the repo

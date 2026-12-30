@@ -19,6 +19,10 @@ import sys
 # Country labels are the confirmed OM UI labels (data-maps/om-filter-ui.md).
 STEP2_COUNTRIES = {"United Kingdom", "Deutschland", "France métropolitaine", "Netherlands"}
 STEP2_SOURCE = "WITHOUT REPLACEMENT"
+# Country names as the OM ROWS display them (seen live in L1/L2: "Germany", "France") differ from
+# the filter-chip labels ("Deutschland", "France métropolitaine"; those two chips returned 0 orders).
+# A captured row may carry either spelling. Whether "France" equals "France métropolitaine" is UNVERIFIED.
+COUNTRY_ALIASES = {"Germany": "Deutschland", "France": "France métropolitaine"}
 
 
 def _count_problem(count, rows_read, page_limit):
@@ -64,7 +68,8 @@ def _verify(snap):
 
 def _tag(order, source_filtered=False):
     # source_filtered: the list was captured with the OM Source filter applied (unverified claim)
-    if order.get("country") in STEP2_COUNTRIES and (source_filtered or order.get("source") == STEP2_SOURCE):
+    country = COUNTRY_ALIASES.get(order.get("country"), order.get("country"))
+    if country in STEP2_COUNTRIES and (source_filtered or order.get("source") == STEP2_SOURCE):
         return "matches Step 2 filter"
     return "outside Step 2 filter"
 

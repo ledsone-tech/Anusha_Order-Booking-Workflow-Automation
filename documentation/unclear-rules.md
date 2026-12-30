@@ -21,6 +21,11 @@ Do not automate a step with an open question until it is settled.
 | U14 | 11 | Message handling (cancel, address change) needs human judgment. Confirm it stays Manual. | Open |
 | U15 | 2 | Step 2: are both Booking Flag (Book from DE/FR/NL/UK) and Country (Deutschland, France métropolitaine, Netherlands, United Kingdom) required, and how do they combine with WITHOUT REPLACEMENT? Four candidate modes are mock-tested (flag only, country only, AND, OR); all are unverified, as is conflict handling. Tracked in `workflows/step-02-new-to-hold.md` as U-2.13 (with U-2.1 to U-2.3). | Open |
 | U16 | 5 | Step 5 (Avasam to Hold) open questions, tracked in `workflows/step-05-avasam-to-hold.md` as U-5.1 to U-5.6. See the table below. | Open |
+| U17 | 2 | L2: the Country chips "Deutschland" and "France métropolitaine" return 0 orders in every tab although German and French customers exist. How should DE and FR orders be selected (Booking Flag only)? | Open (blocks Step 2) |
+| U18 | 2, 4, 5 | L2: the Move dialog shows no destination and no control is named "Hold". How does an order reach Hold, and what does Move do with orders selected? | Open (blocks Steps 2, 4, 5) |
+| U19 | 3, 4 | L2 technical: the OM store list has no Faire store and no Faire orders were in any active tab. The document already says accepted Faire orders sync into the OM and sit in New, so this is not a question for Lakshi: it is a technical blocker (where and under which Source label they arrive) that needs a read-only check on a day with an accepted order. | Open (technical, blocks Steps 3, 4) |
+| U20 | 3, 5 | L2 technical: the Avasam store shows "No connection in OM". The document says the CSV is uploaded at Avasam and the orders then appear in the OM, so manual upload is expected. Open: which 2 store tokens are expired and whether Avasam is one. | Open (technical) |
+| U21 | 1 | L2 technical: the document says an auto rule runs by itself (Step 1), and the Hold tab has a Rule Run button (Steps 12-13). Manage Rules is labelled DISABLED and lists only SKU rules. Open: whether the automatic run is active, and what Rule Run uses. Not a repeat question for Lakshi. | Open (technical, blocks Step 1) |
 
 ### Step 5 detail (U-5.1 to U-5.6)
 | ID | Question | Status |
@@ -32,14 +37,15 @@ Do not automate a step with an open question until it is settled.
 | U-5.5 | Overlap with the Step 12/13 rule run: must Step 5 happen before it? Related to U11. | Open |
 | U-5.6 | Move control, reversibility, batch limit: unknown (same as U-2.9, U-4.8). | Open |
 
-### Verification status of Steps 4 and 5
-Lakshi approved the Phase 1 workflow (Steps 1-5, wording in `documentation/phase1-lakshi-confirmation.md` section D). Steps 4 and 5 are still **mock-only**: filter behaviour, move control, order identity and sync timing are NOT verified against the real OM, and the remaining open questions are not answered. Do not assume them; do not automate live until verified and each live step is approved.
-
-### L1 read-only findings (2026-12-30, New Orders page, details in `data-maps/om-filter-ui.md`)
-- Verified: the Country chips (UK, Netherlands, France métropolitaine, Deutschland all exist), the Booking Flag labels, and WITHOUT REPLACEMENT as a Source option. Selecting Source = WITHOUT REPLACEMENT alone showed 27 of 44 New orders, with blue as the selected highlight. Clear All restored the view.
-- U-2.13 / U15: Booking Flag and Country are different attributes (a "Book from DE" flag was seen on non-German customers). They must not be treated as the same. AND/OR combination is still unverified.
-- U-2.9 / U-4.8 / U-5.6 (Move control): a **Move** button exists in the toolbar. Its options, Hold, reversibility and batch limit are NOT verified (menu not opened).
-- U12: the live New count changed during the session (44 to 52), so any count check must be a same-moment comparison.
+### Phase 1 verification status (details: `data-maps/om-filter-ui.md`)
+- **Approval:** Lakshi approved the Phase 1 workflow (Steps 1-5; `documentation/phase1-lakshi-confirmation.md` section A). That file's section B lists what `1st Booking.docx` already answers; only section C goes back to Lakshi.
+- **Steps 2, 4 and 5 are mock-only.** Nothing is automated live. Each live step needs its own explicit approval.
+- **Read-only checks done (2026-12-30), no live write:** the Filter panel options, six single filters and one combined filter, the Move dialog opened with 0 selected (dismissed with Escape), the Hold tab toolbar, and the Manage Rules and Store integrations pages.
+- **Verified:** Source options (AVASAM, FAIRE, WITHOUT REPLACEMENT), the Booking Flag labels, Book from DE selects orders, United Kingdom selects orders, filters can be applied and cleared, pages hold 50 orders.
+- **Booking Flag is not the customer country** (a "Book from DE" flag was seen on non-German customers). U-2.13 / U15 stays open.
+- **Counts change constantly** (staff and syncs; New 52 to 49, Hold 4 to 1, Queue 18 to 28 in one session), so any count check must be a same-moment comparison. This is U11 / U12.
+- **The Hold tab toolbar holds Delete, Rule Run, Shipment and Shiped next to Move.** No automation should ever be pointed at it.
+- **Still unverified:** what Move does with orders selected (U18), AND/OR across filter groups, Book from FR/NL/UK individually, and the Faire path (U19).
 
 ## Risks to carry forward
 - Irreversible: rule run (13), Shipped update (49, 58).

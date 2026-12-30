@@ -70,7 +70,7 @@ class D3SourceScopeFromOmFilter(unittest.TestCase):
     def test_step4_declared_filter(self):
         snap = {"page_state": "queue", "new_count": 1, "om_source_filter": "FAIRE",
                 "orders": [{"ref": "MOCK-F1", "source": "SHOPIFY", "status": "New", "country": "Deutschland"}]}
-        r = s4.plan(snap, "all_faire_in_new")
+        r = s4.plan(snap, "expected_list_only", expected=[{"source": "FAIRE", "ref": "MOCK-F1"}])
         self.assertEqual([m["ref"] for m in r["to_move"]], ["MOCK-F1"])
 
     def test_step5_declared_filter_still_limited_to_upload(self):
@@ -86,7 +86,7 @@ class D3SourceScopeFromOmFilter(unittest.TestCase):
         s2snap = {"page_state": "queue", "new_count": 0, "om_source_filter": "AMAZON", "orders": []}
         self.assertEqual(s2.plan(s2snap, "flag_only_and_source")["status"], "STOP")
         s4snap = {"page_state": "queue", "new_count": 0, "om_source_filter": "AVASAM", "orders": []}
-        self.assertEqual(s4.plan(s4snap, "all_faire_in_new")["status"], "STOP")
+        self.assertEqual(s4.plan(s4snap, "expected_list_only", expected=[])["status"], "STOP")
         s5snap = {"page_state": "queue", "queue_count": 0, "om_source_filter": "FAIRE",
                   "uploaded_refs": ["MOCK-A1"], "orders": []}
         self.assertEqual(s5.plan(s5snap)["status"], "STOP")
@@ -106,7 +106,7 @@ class D4PageLimit(unittest.TestCase):
                                    "orders": [{"source": "FAIRE", "ref": "R%d" % i, "status": "New"} for i in range(50)]}),
             "step4": s4.plan({"page_state": "queue", "new_count": 52, "page_limit": 50,
                               "orders": [{"ref": "R%d" % i, "source": "FAIRE", "status": "New"} for i in range(50)]},
-                             "all_faire_in_new"),
+                             "expected_list_only", expected=[]),
             "step5": s5.plan({"page_state": "queue", "queue_count": 52, "page_limit": 50, "uploaded_refs": ["R1"],
                               "orders": [{"ref": "R%d" % i, "source": "AVASAM", "status": "In Progress"} for i in range(50)]}),
         }
@@ -145,7 +145,7 @@ class D5StaffSafety(unittest.TestCase):
     def test_steps_4_and_5_enforce_age(self):
         old = "2026-12-30T11:00:00"
         r4 = s4.plan({"page_state": "queue", "new_count": 0, "orders": [], "captured_at": old},
-                     "all_faire_in_new", now=NOW)
+                     "expected_list_only", expected=[], now=NOW)
         r5 = s5.plan({"page_state": "queue", "queue_count": 0, "orders": [], "captured_at": old,
                       "uploaded_refs": ["MOCK-A1"]}, now=NOW)
         self.assertEqual((r4["status"], r5["status"]), ("STOP", "STOP"))
@@ -183,6 +183,100 @@ class D6Step3ExtrasInformational(unittest.TestCase):
         om = {"page_state": "queue", "order_count": 1, "orders": [
             {"source": "AVASAM", "ref": "MOCK-A1", "status": "New"}]}
         self.assertEqual(s3.check(expected, om)["overall"], "REVIEW")
+
+
+class RowCountryNamesAndDocumentScope(unittest.TestCase):
+    """Rows display 'Germany'/'France'; filter chips say 'Deutschland'/'France m\u00e9tropolitaine'."""
+
+    def test_step2_matches_row_display_names(self):
+        for flag, country in (("Book from DE", "Germany"), ("Book from FR", "France")):
+            snap = {"page_state": "queue", "new_count": 1,
+                    "orders": [o2("MOCK-1", country=country, flag=flag)]}
+            for mode in s2.MODES:
+                with self.subTest(country=country, mode=mode):
+                    self.assertEqual([m["id"] for m in s2.plan(snap, mode)["to_move"]], ["MOCK-1"])
+
+    def test_step2_conflict_still_detected_with_row_names(self):
+        snap = {"page_state": "queue", "new_count": 1,
+                "orders": [o2("MOCK-1", country="France", flag="Book from DE")]}
+        r = s2.plan(snap, "flag_only_and_source")
+        self.assertEqual(([m["id"] for m in r["ambiguous"]], r["to_move"]), (["MOCK-1"], []))
+
+    def test_other_countries_still_do_not_match(self):
+        snap = {"page_state": "queue", "new_count": 1,
+                "orders": [o2("MOCK-1", country="Italy", flag="Book from DE")]}
+        self.assertEqual(s2.plan(snap, "country_only_and_source")["to_move"], [])
+
+    def test_step1_tag_accepts_row_display_name(self):
+        snap = {"page_state": "queue", "new_count": 1, "in_progress": [],
+                "new": [{"id": "MOCK-1", "country": "Germany", "source": "WITHOUT REPLACEMENT"}]}
+        self.assertEqual(s1.check([snap])["orders"][0]["tag"], "matches Step 2 filter")
+
+    def test_step4_all_faire_scope_fails_closed(self):
+        snap = {"page_state": "queue", "new_count": 1,
+                "orders": [{"ref": "MOCK-F1", "source": "FAIRE", "status": "New", "country": "Deutschland"}]}
+        for expected in (None, [], [{"source": "FAIRE", "ref": "MOCK-F1"}]):
+            with self.subTest(expected=expected):
+                r = s4.plan(snap, "all_faire_in_new", expected)
+                self.assertEqual((r["status"], r["moves_executed"]), ("STOP", 0))
+                self.assertIn("refused", r["reason"])
+                for key in ("to_move", "held_back_until_synced", "overall"):
+                    self.assertNotIn(key, r)          # no plan of any kind is produced
+        self.assertEqual(s4.SCOPES, ("expected_list_only",))
+
+    def test_step4_refusal_holds_even_on_a_bad_snapshot_and_in_the_cli(self):
+        r = s4.plan({"page_state": "login"}, "all_faire_in_new")
+        self.assertIn("refused", r["reason"])
+        mock = os.path.join(HERE, "mock", "step04_mock_oms.json")
+        self.assertEqual(s4.main(["x", mock, "all_faire_in_new"]), 2)
+        self.assertEqual(s4.main(["x", mock, "expected_list_only"]), 0)
+
+    def test_step4_other_unknown_scopes_still_raise(self):
+        for bad in ("", "guess", None):
+            with self.assertRaises(ValueError):
+                s4.plan({"page_state": "queue", "new_count": 0, "orders": []}, bad)
+
+
+class ConfirmedWorkflowUnchanged(unittest.TestCase):
+    """Locks what 1st Booking.docx and Lakshi's approval state for Steps 1-5."""
+
+    def test_sources_statuses_and_markets(self):
+        self.assertEqual(s1.STEP2_SOURCE, "WITHOUT REPLACEMENT")
+        self.assertEqual(s2.SOURCE, "WITHOUT REPLACEMENT")
+        self.assertEqual(set(s2.MARKETS), {"Book from DE", "Book from FR", "Book from NL", "Book from UK"})
+        self.assertEqual(s2.COUNTRIES, {"Deutschland", "France m\u00e9tropolitaine", "Netherlands", "United Kingdom"})
+        self.assertEqual(s1.STEP2_COUNTRIES, s2.COUNTRIES)
+        self.assertEqual(s3.EXPECTED_STATUS, {"FAIRE": "New", "AVASAM": "In Progress"})
+        self.assertEqual((s4.SOURCE, s4.STATUS), ("FAIRE", "New"))
+        self.assertEqual((s5.SOURCE, s5.STATUS), ("AVASAM", "In Progress"))
+
+    def test_step2_still_needs_a_person_chosen_mode(self):
+        self.assertEqual(len(s2.MODES), 4)
+        with self.assertRaises(TypeError):
+            s2.plan({"page_state": "queue", "new_count": 0, "orders": []})
+
+    def test_step2_moves_only_new_orders_of_the_approved_source(self):
+        snap = {"page_state": "queue", "new_count": 3, "orders": [
+            o2("MOCK-OK"), o2("MOCK-WRONG-SRC", source="AMAZON"), o2("MOCK-HOLD", status="Hold")]}
+        r = s2.plan(snap, "flag_only_and_source")
+        self.assertEqual([m["id"] for m in r["to_move"]], ["MOCK-OK"])
+
+    def test_step5_moves_only_uploaded_avasam_in_progress(self):
+        snap = {"page_state": "queue", "queue_count": 3, "uploaded_refs": ["MOCK-A1", "MOCK-A2"], "orders": [
+            {"ref": "MOCK-A1", "source": "AVASAM", "status": "In Progress"},
+            {"ref": "MOCK-A2", "source": "AVASAM", "status": "New"},
+            {"ref": "MOCK-OLD", "source": "AVASAM", "status": "In Progress"}]}
+        r = s5.plan(snap)
+        self.assertEqual([m["ref"] for m in r["to_move"]], ["MOCK-A1"])
+        self.assertEqual([m["ref"] for m in r["review"]], ["MOCK-A2"])
+        self.assertEqual([m["ref"] for m in r["excluded"]], ["MOCK-OLD"])
+
+    def test_step4_waits_for_sync_before_any_plan(self):
+        snap = {"page_state": "queue", "new_count": 1,
+                "orders": [{"ref": "MOCK-F1", "source": "FAIRE", "status": "New"}]}
+        exp = [{"source": "FAIRE", "ref": "MOCK-F1"}, {"source": "FAIRE", "ref": "MOCK-F2"}]
+        r = s4.plan(snap, "expected_list_only", exp)
+        self.assertEqual((r["overall"], r["to_move"], r["not_yet_synced"]), ("WAIT", [], ["MOCK-F2"]))
 
 
 class LiveStaysOff(unittest.TestCase):

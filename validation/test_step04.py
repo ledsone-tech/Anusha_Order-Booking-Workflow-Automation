@@ -1,5 +1,5 @@
 """Local tests for the Step 4 planner (Faire to Hold). Mock data only; moves nothing; no network.
-Scope (all FAIRE in New vs only the accepted list) is UNVERIFIED; both are tested."""
+Scope is the document's: only the orders accepted in Faire. "all_faire_in_new" is refused."""
 import copy
 import hashlib
 import os
@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "workflows"))
 import step04_plan as s4  # noqa: E402
 
 DATA = os.path.join(HERE, "mock", "step04_mock_oms.json")
-ALL, EXP = s4.SCOPES
+EXP, = s4.SCOPES
 
 
 def sha(path):
@@ -42,22 +42,15 @@ class Step4Tests(unittest.TestCase):
                 self.assertEqual(refs(r["excluded"]), ["MOCK-AV1", "MOCK-AZ1", "MOCK-WR1"])
                 self.assertEqual(r["overall"], "READY_TO_PLAN")
 
-    def test_B2_extra_faire_scope_difference(self):
-        a = self.p("B2_extra_faire", ALL)
+    def test_B2_unaccepted_faire_order_in_new_is_not_moved(self):
         e = self.p("B2_extra_faire", EXP)
-        self.assertEqual(refs(a["to_move"]), ["MOCK-FA1", "MOCK-FA9"])
         self.assertEqual(refs(e["to_move"]), ["MOCK-FA1"])
         self.assertEqual((e["overall"], e["extra"]), ("REVIEW", ["MOCK-FA9"]))
-        self.assertEqual(a["overall"], "READY_TO_PLAN")
 
     def test_B3_waits_until_all_synced(self):
         r = self.p("B3_not_all_synced", EXP)
         self.assertEqual((r["overall"], r["to_move"], r["not_yet_synced"]), ("WAIT", [], ["MOCK-FA2"]))
         self.assertEqual(refs(r["held_back_until_synced"]), ["MOCK-FA1"])
-
-    def test_B3_all_scope_does_not_use_expected_list(self):
-        r = self.p("B3_not_all_synced", ALL)
-        self.assertEqual((r["overall"], refs(r["to_move"])), ("READY_TO_PLAN", ["MOCK-FA1"]))
 
     def test_B4_duplicate_rows_never_moved(self):
         for scope in s4.SCOPES:
@@ -83,7 +76,6 @@ class Step4Tests(unittest.TestCase):
                 r = self.p(name, EXP)
                 self.assertEqual((r["overall"], r["wrong_status"], r["not_yet_synced"]),
                                  ("REVIEW", ["MOCK-FA1"], []))
-                self.assertEqual(self.p(name, ALL)["overall"], "NOTHING_TO_MOVE")
 
     def test_B13_wrong_status_and_absent_together(self):
         r = self.p("B13_hold_and_absent", EXP)

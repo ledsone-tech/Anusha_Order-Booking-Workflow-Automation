@@ -25,6 +25,10 @@ MARKETS = {  # booking flag label -> country label
     "Book from UK": "United Kingdom",
 }
 COUNTRIES = set(MARKETS.values())
+# Country names as the OM ROWS display them (seen live in L1/L2: "Germany", "France") differ from
+# the filter-chip labels ("Deutschland", "France métropolitaine"; those two chips returned 0 orders).
+# A captured row may carry either spelling. Whether "France" equals "France métropolitaine" is UNVERIFIED.
+COUNTRY_ALIASES = {"Germany": "Deutschland", "France": "France métropolitaine"}
 FLAGS = set(MARKETS)
 SOURCE = "WITHOUT REPLACEMENT"
 
@@ -90,10 +94,11 @@ def _classify(order, mode, source_filtered=False):
     if not (source_filtered or order.get("source") == SOURCE):
         return "excluded", "source is not WITHOUT REPLACEMENT"
     flag_ok = order.get("flag") in FLAGS
-    country_ok = order.get("country") in COUNTRIES
+    country = COUNTRY_ALIASES.get(order.get("country"), order.get("country"))
+    country_ok = country in COUNTRIES
     # Conservative safety choice (not a verified OM rule): if flag and country point to
     # different markets, a person decides, in every mode.
-    if flag_ok and country_ok and MARKETS[order["flag"]] != order["country"]:
+    if flag_ok and country_ok and MARKETS[order["flag"]] != country:
         return "ambiguous", "flag and country point to different markets"
     if mode == "flag_only_and_source":
         hit, why = flag_ok, "booking flag"
