@@ -47,11 +47,25 @@ class Step5Tests(unittest.TestCase):
         r = self.p("C3_already_hold")
         self.assertEqual((r["to_move"], r["overall"]), ([], "NOTHING_TO_MOVE"))
 
-    def test_C4_avasam_in_new_needs_review(self):
+    def test_C4_avasam_in_new_is_moved_from_its_verified_queue(self):
         r = self.p("C4_avasam_in_new")
-        self.assertEqual(refs(r["review"]), ["MOCK-AV1"])
-        self.assertEqual(refs(r["to_move"]), ["MOCK-AV2"])
-        self.assertEqual(r["overall"], "REVIEW")
+        self.assertEqual(sorted(refs(r["to_move"])), ["MOCK-AV1", "MOCK-AV2"])
+        self.assertEqual({m["ref"]: m["from_status"] for m in r["to_move"]}, {"MOCK-AV1": "New", "MOCK-AV2": "In Progress"})
+        self.assertEqual((r["review"], r["overall"]), ([], "READY_TO_PLAN"))
+
+    def test_C4b_other_queues_still_go_to_a_person_and_reread_uses_each_orders_own_queue(self):
+        import step05_plan as s5
+        for status in ("Queue", "Packing", "Don't send", "Dispatched"):
+            snap = dict(self.cases["C4_avasam_in_new"]["snapshot"])
+            snap["orders"] = [dict(o, status=status) if o["ref"] == "MOCK-AV1" else o for o in snap["orders"]]
+            r = s5.plan(snap)
+            self.assertEqual(refs(r["review"]), ["MOCK-AV1"], status)
+            self.assertNotIn("MOCK-AV1", refs(r["to_move"]))
+        moves = self.p("C4_avasam_in_new")["to_move"]
+        fresh = [{"ref": "MOCK-AV1", "status": "New"}, {"ref": "MOCK-AV2", "status": "In Progress"}]
+        self.assertEqual(s5.reread_check(moves, fresh), [])
+        fresh[0]["status"] = "Hold"                                      # moved by someone since the plan
+        self.assertEqual([p["ref"] for p in s5.reread_check(moves, fresh)], ["MOCK-AV1"])
 
     def test_C5_upload_absent_from_om_waits(self):
         r = self.p("C5_empty")

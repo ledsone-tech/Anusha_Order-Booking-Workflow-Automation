@@ -87,3 +87,21 @@ Mock data only. The mock schema (`ref`, `source`, `status`) is an assumption (U-
 - Answer U-3.1 (where the CSV goes) and U-3.5 (order reference). Without them the checker cannot be pointed at the real OM.
 - Approval to read the OM (browser access is currently prohibited without explicit approval).
 - A redacted screenshot of what a synced Faire and Avasam order looks like in the OM.
+
+## Real-OM Step 3 sync check (built 2026-12-31, local and mock-tested; not yet run live)
+`python phase1_live.py 3 [--faire-file F] [--avasam-file F | --avasam-csv F --avasam-column NAME]` (read-only: it refuses `--live`, `--approval` and `--full-activation`). The person
+uploads the Avasam CSV and accepts the Faire orders by hand first (both stay Manual), then lists the order numbers. From a CSV only the ONE
+named column is read, in memory (the column layout is the person's to name: it has not been seen). The run reads all six queues and prints one
+line: overall (READY / WAIT / REVIEW), SYNCED / NOT_YET / WRONG_STATUS / DUPLICATE counts, the order numbers ready for Step 4 (Faire in New)
+and Step 5 (Avasam in In Progress), and `changes made: 0`. A long queue's doubled pager no longer makes the page and next-page clicks ambiguous.
+
+## Update 2026-12-31: the AVASAM import is an OM function (read-only finding, answers U-3.1)
+Source: Lakshi's clarification (staff export the orders from AVASAM Orders as an Excel file and import them into the OM, where they appear in In Progress), plus a read-only look at the OM's own page script. Nothing was uploaded or pressed.
+
+- **Where:** the OM order list's action menu has **"Upload CSV"** (cloud-upload icon, internal action `CSV_upload`). It opens an **"Import file"** dialog. The OM's page script lists Avasam among the sources it handles (with Zenstores, Manomano, Bol, OnBuy). It is a menu action, not a separate page or URL.
+- **Dialog fields:** Booking Flag (required for Avasam), Subsource, Marketplace, Warehouse, and **Choose File**, then an **Upload** button. The dialog's own note says Avasam must have a **Booking Flag** chosen. Which flag to choose is NOT known (open: U-3.8).
+- **File format:** the file chooser is `accept=".csv"`. The OM takes **CSV, not Excel**. The staff's AVASAM export is Excel, so either it is saved as CSV before the upload or the export has a CSV option. Which one is open (U-3.9). Nothing here converts or edits the file.
+- **Submit:** `POST /upload/csv-file` with the file, booking flag, subsource, warehouse and marketplace. The page then says "Please refresh the page to view uploaded orders".
+- **Order-number mapping:** the column-to-field mapping runs on the server and is not visible. It is still unconfirmed which column of the AVASAM file becomes the OM order number (U-3.5 for Avasam). Faire is confirmed: the OM order number is Faire's displayed number without the `#`.
+- **Still MANUAL:** the upload, with its own exact-action approval. The tool only runs the read-only Step 3 sync check afterwards, then Step 5 (the current import's orders, In Progress -> Hold).
+- **Order list for the check:** give the order-number column of the CSV that was imported (`--avasam-csv F --avasam-column NAME`) once the column that maps to the OM number is confirmed.

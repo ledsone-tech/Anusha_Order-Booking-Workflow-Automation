@@ -35,6 +35,7 @@ SOURCE = "WITHOUT REPLACEMENT"
 # UNVERIFIED candidates. Whether both groups (Booking Flag, Country) are required,
 # and how they combine, is not known. WITHOUT REPLACEMENT is required in all modes
 # (stated in the instruction). A person must choose the mode.
+CONFIRMED_MODE = "country_only_and_source"   # Lakshi (2026-12-31, final): Country UK/DE/FR/NL + WITHOUT REPLACEMENT; the Booking Flag is NOT required
 MODES = (
     "flag_only_and_source",
     "country_only_and_source",
@@ -76,6 +77,49 @@ def _count_problem(count, rows_read, page_limit):
     return "cannot verify: displayed count %s != rows read %s" % (count, rows_read)
 
 
+def _activation_problem(activation):
+    """None = guard off (offline run) or valid. Fail closed on anything half-formed.
+    activation = {"activated_at": ISO time, "baseline_refs": [every order that existed then],
+                  "handled_refs": [orders already handled] (optional)}"""
+    if activation is None:
+        return None
+    try:
+        datetime.fromisoformat(activation["activated_at"])
+    except (KeyError, TypeError, ValueError):
+        return "activation.activated_at missing or unreadable"
+    base = activation.get("baseline_refs")
+    if not isinstance(base, list) or not base:
+        return "activation.baseline_refs missing or empty: cannot tell existing orders from new ones"
+    mx = activation.get("max_id")
+    if mx is not None and (not isinstance(mx, int) or isinstance(mx, bool) or mx < 0):
+        return "activation.max_id must be a whole number"
+    return None
+
+
+def _arrival(order, key, activation):
+    """('new' | 'historical' | 'unverified', reason). Only an order that is NOT in the activation
+    baseline AND was created in the OM at or after activation counts as 'new'. `created_at` is the
+    OM "Created At" field (not the order date shown in the list, which is the marketplace order time)."""
+    if activation is None:
+        return "new", "arrival guard off"
+    ref = order.get(key)
+    if ref in activation["baseline_refs"] or ref in activation.get("handled_refs", []):
+        return "historical", "existed at activation or already handled"
+    mx = activation.get("max_id")
+    if mx is not None and isinstance(ref, str) and ref.isdigit() and int(ref) <= mx:
+        return "historical", "id at or below the highest id at activation"
+    raw = order.get("created_at")
+    if not raw:
+        return "unverified", "not in the baseline but no created_at to confirm it arrived after activation"
+    try:
+        late = datetime.fromisoformat(raw) >= datetime.fromisoformat(activation["activated_at"])
+    except (ValueError, TypeError):
+        return "unverified", "created_at unreadable or in a different timezone"
+    if not late:
+        return "unverified", "not in the baseline but created before activation: the baseline may be incomplete"
+    return "new", "created after activation and not in the baseline"
+
+
 def refuse_if_live(path):
     if "://" in str(path):
         raise ValueError("Refused: Step 2 mock planner accepts local files only (no URLs).")
@@ -85,6 +129,11 @@ def load_cases(path):
     refuse_if_live(path)
     with open(path, "r", encoding="utf-8") as fh:  # read-only
         return json.load(fh)
+
+
+def _source_proven(snapshot):
+    c = snapshot.get("source_checks")
+    return isinstance(c, dict) and c.get("chip_signature") is True and c.get("replacement_disjoint") is True
 
 
 def _classify(order, mode, source_filtered=False):
@@ -134,6 +183,10 @@ def plan(snapshot, mode, now=None):
     problem = _stale_problem(snapshot, now)
     if problem:
         return {"status": "STOP", "reason": problem, "moves_executed": 0}
+    activation = snapshot.get("activation")
+    problem = _activation_problem(activation)
+    if problem:
+        return {"status": "STOP", "reason": problem, "moves_executed": 0}
     source_filtered = declared == SOURCE
 
     id_counts = {}
@@ -151,12 +204,23 @@ def plan(snapshot, mode, now=None):
             duplicates.append(o["id"])
             out["ambiguous"].append({"id": o["id"], "reason": "duplicate rows in OM; person decides"})
             continue
+        kind, why = _arrival(o, "id", activation)
+        if kind == "historical":
+            out["excluded"].append({"id": o["id"], "reason": "historical: " + why})
+            continue
+        if kind == "unverified":
+            out["ambiguous"].append({"id": o["id"], "reason": "arrival not confirmed: " + why})
+            continue
         bucket, reason = _classify(o, mode, source_filtered)
         key = {"move": "to_move", "excluded": "excluded", "ambiguous": "ambiguous"}[bucket]
         out[key].append({"id": o["id"], "reason": reason})
     out.update({"status": "OK", "mode": mode, "mode_verified": False,
                 "duplicates": duplicates, "moves_executed": 0, "age_checked": now is not None,
-                "source_basis": "OM filter declared (UNVERIFIED)" if source_filtered else "row source field"})
+                "arrival_guard": "ON" if activation else "OFF",
+                "live_ready": activation is not None and now is not None,
+                "source_verified": bool(source_filtered and _source_proven(snapshot)),
+                "source_basis": ("OM filter verified (chip signature, REPLACEMENT disjoint)" if source_filtered and _source_proven(snapshot)
+                                 else "OM filter declared (UNVERIFIED)" if source_filtered else "row source field")})
     return out
 
 
@@ -188,14 +252,18 @@ def format_report(name, r):
             lines.append("  %-9s %s - %s" % (label, o["id"], o["reason"]))
     if r["duplicates"]:
         lines.append("  DUPLICATE ids: " + ", ".join(r["duplicates"]))
+    if r.get("arrival_guard") != "ON":
+        lines.append("  NOTE: arrival guard OFF: this plan is NOT limited to orders that arrived after activation; never for live use")
     if not r.get("age_checked"):
         lines.append("  NOTE: snapshot age NOT checked (offline run); live use must pass `now`")
     return "\n".join(lines)
 
 
 def main(argv):
+    if len(argv) == 2:
+        argv = list(argv) + [CONFIRMED_MODE]                 # the confirmed rule is the default; other modes stay explicit
     if len(argv) != 3 or argv[2] not in MODES:
-        print("usage: step02_plan.py <local mock json> <mode: %s>" % " | ".join(MODES))
+        print("usage: step02_plan.py <local mock json> [mode: %s] (default %s)" % (" | ".join(MODES), CONFIRMED_MODE))
         return 2
     try:
         cases = load_cases(argv[1])

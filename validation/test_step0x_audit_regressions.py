@@ -261,10 +261,10 @@ class ConfirmedWorkflowUnchanged(unittest.TestCase):
         r = s2.plan(snap, "flag_only_and_source")
         self.assertEqual([m["id"] for m in r["to_move"]], ["MOCK-OK"])
 
-    def test_step5_moves_only_uploaded_avasam_in_progress(self):
+    def test_step5_moves_only_uploaded_avasam_from_a_movable_queue(self):
         snap = {"page_state": "queue", "queue_count": 3, "uploaded_refs": ["MOCK-A1", "MOCK-A2"], "orders": [
             {"ref": "MOCK-A1", "source": "AVASAM", "status": "In Progress"},
-            {"ref": "MOCK-A2", "source": "AVASAM", "status": "New"},
+            {"ref": "MOCK-A2", "source": "AVASAM", "status": "Packing"},
             {"ref": "MOCK-OLD", "source": "AVASAM", "status": "In Progress"}]}
         r = s5.plan(snap)
         self.assertEqual([m["ref"] for m in r["to_move"]], ["MOCK-A1"])

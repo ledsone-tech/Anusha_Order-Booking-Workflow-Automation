@@ -69,6 +69,49 @@ def _in_source(order, snapshot):
     return order.get("source") == SOURCE
 
 
+def _activation_problem(activation):
+    """None = guard off (offline run) or valid. Fail closed on anything half-formed.
+    activation = {"activated_at": ISO time, "baseline_refs": [every order that existed then],
+                  "handled_refs": [orders already handled] (optional)}"""
+    if activation is None:
+        return None
+    try:
+        datetime.fromisoformat(activation["activated_at"])
+    except (KeyError, TypeError, ValueError):
+        return "activation.activated_at missing or unreadable"
+    base = activation.get("baseline_refs")
+    if not isinstance(base, list) or not base:
+        return "activation.baseline_refs missing or empty: cannot tell existing orders from new ones"
+    mx = activation.get("max_id")
+    if mx is not None and (not isinstance(mx, int) or isinstance(mx, bool) or mx < 0):
+        return "activation.max_id must be a whole number"
+    return None
+
+
+def _arrival(order, key, activation):
+    """('new' | 'historical' | 'unverified', reason). Only an order that is NOT in the activation
+    baseline AND was created in the OM at or after activation counts as 'new'. `created_at` is the
+    OM "Created At" field (not the order date shown in the list, which is the marketplace order time)."""
+    if activation is None:
+        return "new", "arrival guard off"
+    ref = order.get(key)
+    if ref in activation["baseline_refs"] or ref in activation.get("handled_refs", []):
+        return "historical", "existed at activation or already handled"
+    mx = activation.get("max_id")
+    if mx is not None and isinstance(ref, str) and ref.isdigit() and int(ref) <= mx:
+        return "historical", "id at or below the highest id at activation"
+    raw = order.get("created_at")
+    if not raw:
+        return "unverified", "not in the baseline but no created_at to confirm it arrived after activation"
+    try:
+        late = datetime.fromisoformat(raw) >= datetime.fromisoformat(activation["activated_at"])
+    except (ValueError, TypeError):
+        return "unverified", "created_at unreadable or in a different timezone"
+    if not late:
+        return "unverified", "not in the baseline but created before activation: the baseline may be incomplete"
+    return "new", "created after activation and not in the baseline"
+
+
 def refuse_if_live(path):
     if "://" in str(path):
         raise ValueError("Refused: Step 4 mock planner accepts local files only (no URLs).")
@@ -104,6 +147,10 @@ def plan(snapshot, scope, expected=None, now=None):
     problem = _stale_problem(snapshot, now)
     if problem:
         return _stop(problem)
+    activation = snapshot.get("activation")
+    problem = _activation_problem(activation)
+    if problem:
+        return _stop(problem)
     if scope == "expected_list_only" and expected is None:
         return _stop("expected list required for scope expected_list_only")
     expected = expected or []
@@ -128,12 +175,19 @@ def plan(snapshot, scope, expected=None, now=None):
     to_move, excluded, ambiguous, seen = [], [], [], set()
     for o in orders:
         ref = o.get("ref")
+        kind, why = _arrival(o, "ref", activation)
         if not _in_source(o, snapshot):
             excluded.append({"ref": ref, "reason": "source is %s, not FAIRE" % o.get("source")})
         elif o.get("status") != STATUS:
             excluded.append({"ref": ref, "reason": "not in New (%s)" % o.get("status")})
         elif ref in seen:
             continue
+        elif kind == "historical":
+            seen.add(ref)
+            excluded.append({"ref": ref, "reason": "historical: " + why})
+        elif kind == "unverified":
+            seen.add(ref)
+            ambiguous.append({"ref": ref, "reason": "arrival not confirmed: " + why})
         elif len(faire_rows[ref]) > 1:
             seen.add(ref)
             ambiguous.append({"ref": ref, "reason": "duplicate FAIRE rows in OM; person decides"})
@@ -176,6 +230,8 @@ def plan(snapshot, scope, expected=None, now=None):
         "to_move": to_move, "held_back_until_synced": held_back, "not_yet_synced": not_yet,
         "wrong_status": wrong_status, "ambiguous": ambiguous, "excluded": excluded, "extra": extras,
         "expected_duplicates": exp_dupes, "moves_executed": 0, "age_checked": now is not None,
+        "arrival_guard": "ON" if activation else "OFF",
+        "live_ready": activation is not None and now is not None,
 
     }
 
@@ -211,6 +267,8 @@ def format_report(name, r):
         lines.append("  ACCEPTED BUT NOT IN NEW (review): " + ", ".join(r["wrong_status"]))
     if r["expected_duplicates"]:
         lines.append("  Duplicate in accepted list: " + ", ".join(r["expected_duplicates"]))
+    if r.get("arrival_guard") != "ON":
+        lines.append("  NOTE: arrival guard OFF: this plan is NOT limited to orders that arrived after activation; never for live use")
     if not r.get("age_checked"):
         lines.append("  NOTE: snapshot age NOT checked (offline run); live use must pass `now`")
     return "\n".join(lines)

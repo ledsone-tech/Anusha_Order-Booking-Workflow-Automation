@@ -35,3 +35,6 @@ __pycache__/
 .DS_Store
 Thumbs.db
 ~$*
+
+# Activation baseline and handled orders: real order references, never committed
+state/

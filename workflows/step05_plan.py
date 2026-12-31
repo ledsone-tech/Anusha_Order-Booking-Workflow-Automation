@@ -16,6 +16,10 @@ from datetime import datetime
 
 SOURCE = "AVASAM"        # verified Source option (data-maps/om-filter-ui.md)
 STATUS = "In Progress"   # stated in the booking document: the uploaded file lands in In Progress
+# Lakshi's confirmed rule: move the current upload's AVASAM orders to Hold from the queue they are VERIFIED to be in.
+# Only the two queues where the Move dialog was verified to offer Hold for pending orders are accepted; Queue, Packing,
+# Don't send and Dispatched still go to a person.
+MOVABLE_FROM = ("In Progress", "New")
 
 
 MAX_SNAPSHOT_AGE_SECONDS = 120   # staff work in the same queues; an old list is not trusted
@@ -61,6 +65,49 @@ def _in_source(order, snapshot):
     return order.get("source") == SOURCE
 
 
+def _activation_problem(activation):
+    """None = guard off (offline run) or valid. Fail closed on anything half-formed.
+    activation = {"activated_at": ISO time, "baseline_refs": [every order that existed then],
+                  "handled_refs": [orders already handled] (optional)}"""
+    if activation is None:
+        return None
+    try:
+        datetime.fromisoformat(activation["activated_at"])
+    except (KeyError, TypeError, ValueError):
+        return "activation.activated_at missing or unreadable"
+    base = activation.get("baseline_refs")
+    if not isinstance(base, list) or not base:
+        return "activation.baseline_refs missing or empty: cannot tell existing orders from new ones"
+    mx = activation.get("max_id")
+    if mx is not None and (not isinstance(mx, int) or isinstance(mx, bool) or mx < 0):
+        return "activation.max_id must be a whole number"
+    return None
+
+
+def _arrival(order, key, activation):
+    """('new' | 'historical' | 'unverified', reason). Only an order that is NOT in the activation
+    baseline AND was created in the OM at or after activation counts as 'new'. `created_at` is the
+    OM "Created At" field (not the order date shown in the list, which is the marketplace order time)."""
+    if activation is None:
+        return "new", "arrival guard off"
+    ref = order.get(key)
+    if ref in activation["baseline_refs"] or ref in activation.get("handled_refs", []):
+        return "historical", "existed at activation or already handled"
+    mx = activation.get("max_id")
+    if mx is not None and isinstance(ref, str) and ref.isdigit() and int(ref) <= mx:
+        return "historical", "id at or below the highest id at activation"
+    raw = order.get("created_at")
+    if not raw:
+        return "unverified", "not in the baseline but no created_at to confirm it arrived after activation"
+    try:
+        late = datetime.fromisoformat(raw) >= datetime.fromisoformat(activation["activated_at"])
+    except (ValueError, TypeError):
+        return "unverified", "created_at unreadable or in a different timezone"
+    if not late:
+        return "unverified", "not in the baseline but created before activation: the baseline may be incomplete"
+    return "new", "created after activation and not in the baseline"
+
+
 def refuse_if_live(path):
     if "://" in str(path):
         raise ValueError("Refused: Step 5 mock planner accepts local files only (no URLs).")
@@ -102,6 +149,11 @@ def plan(snapshot, now=None):
     if problem:
         return _stop(problem)
 
+    activation = snapshot.get("activation")
+    problem = _activation_problem(activation)
+    if problem:
+        return _stop(problem)
+
     rows = {}
     for o in orders:
         if _in_source(o, snapshot):
@@ -110,6 +162,7 @@ def plan(snapshot, now=None):
     to_move, excluded, ambiguous, review, seen = [], [], [], [], set()
     for o in orders:
         ref = o.get("ref")
+        kind, why = _arrival(o, "ref", activation)
         if not _in_source(o, snapshot):
             excluded.append({"ref": ref, "reason": "source is %s, not AVASAM" % o.get("source")})
         elif ref not in uploaded:
@@ -117,18 +170,24 @@ def plan(snapshot, now=None):
             excluded.append({"ref": ref, "reason": "AVASAM but not in this upload"})
         elif ref in seen:
             continue
+        elif kind == "historical":
+            seen.add(ref)
+            excluded.append({"ref": ref, "reason": "historical: " + why})
+        elif kind == "unverified":
+            seen.add(ref)
+            review.append({"ref": ref, "reason": "arrival not confirmed: " + why})
         elif len(rows[ref]) > 1:
             seen.add(ref)
             ambiguous.append({"ref": ref, "reason": "duplicate AVASAM rows in OM; person decides"})
-        elif o.get("status") == STATUS:
+        elif o.get("status") in MOVABLE_FROM:
             seen.add(ref)
-            to_move.append({"ref": ref, "reason": "uploaded AVASAM in In Progress"})
+            to_move.append({"ref": ref, "from_status": o["status"], "reason": "uploaded AVASAM in %s (verified queue)" % o["status"]})
         elif o.get("status") == "Hold":
             seen.add(ref)
             excluded.append({"ref": ref, "reason": "already in Hold"})
         else:
             seen.add(ref)
-            review.append({"ref": ref, "reason": "uploaded AVASAM in %s, not In Progress; person decides" % o.get("status")})
+            review.append({"ref": ref, "reason": "uploaded AVASAM in %s, not a queue it may be moved from; person decides" % o.get("status")})
 
     not_yet = sorted(r for r in uploaded if r not in rows)
     held = []
@@ -147,7 +206,9 @@ def plan(snapshot, now=None):
     return {"status": "OK", "overall": overall, "to_move": to_move, "held_back": held,
             "not_yet_in_om": not_yet, "ambiguous": ambiguous, "review": review,
             "excluded": excluded, "moves_executed": 0,
-            "age_checked": now is not None}
+            "age_checked": now is not None,
+            "arrival_guard": "ON" if activation else "OFF",
+            "live_ready": activation is not None and now is not None}
 
 
 def reread_check(to_move, fresh_orders, key="ref", expected_status="In Progress"):
@@ -161,7 +222,7 @@ def reread_check(to_move, fresh_orders, key="ref", expected_status="In Progress"
             problems.append({key: m[key], "problem": "no longer in the list (someone moved or changed it)"})
         elif len(rows) > 1:
             problems.append({key: m[key], "problem": "now appears more than once"})
-        elif rows[0].get("status") != expected_status:
+        elif rows[0].get("status") != m.get("from_status", expected_status):
             problems.append({key: m[key], "problem": "status is now %s" % rows[0].get("status")})
     return problems
 
@@ -177,6 +238,8 @@ def format_report(name, r):
             lines.append("  %-9s %s - %s" % (label, o["ref"], o["reason"]))
     if r["not_yet_in_om"]:
         lines.append("  NOT YET IN OM: " + ", ".join(r["not_yet_in_om"]))
+    if r.get("arrival_guard") != "ON":
+        lines.append("  NOTE: arrival guard OFF: this plan is NOT limited to orders that arrived after activation; never for live use")
     if not r.get("age_checked"):
         lines.append("  NOTE: snapshot age NOT checked (offline run); live use must pass `now`")
     return "\n".join(lines)
