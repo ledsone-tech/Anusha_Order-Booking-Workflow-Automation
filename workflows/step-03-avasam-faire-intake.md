@@ -105,3 +105,62 @@ Source: Lakshi's clarification (staff export the orders from AVASAM Orders as an
 - **Order-number mapping:** the column-to-field mapping runs on the server and is not visible. It is still unconfirmed which column of the AVASAM file becomes the OM order number (U-3.5 for Avasam). Faire is confirmed: the OM order number is Faire's displayed number without the `#`.
 - **Still MANUAL:** the upload, with its own exact-action approval. The tool only runs the read-only Step 3 sync check afterwards, then Step 5 (the current import's orders, In Progress -> Hold).
 - **Order list for the check:** give the order-number column of the CSV that was imported (`--avasam-csv F --avasam-column NAME`) once the column that maps to the OM number is confirmed.
+
+## Update 2026-12-31 (import dialog options, read from the OM page script and config; nothing uploaded)
+- **Required for Avasam:** only the **Booking Flag**. Options: Book from CA / DE / FR / NL / UK / US (default **Book from UK**). Which one staff choose per file is still open (U-3.8).
+- **Not required for Avasam** (the dialog's note): Subsource (default 6, an Amazon sub-source), Marketplace (default All), Warehouse (default 1, "UK Unit3"). These belong to the Amazon, Mapping and FBA/Vendor file types.
+- **Format:** `.csv` only. `phase1_live.read_csv_column` now refuses any other extension with a clear message and never converts. Facts are kept in `phase1_live.AVASAM_IMPORT`.
+- **OM source:** AVASAM is OM source 7. No AVASAM order exists in any of the six queues now, so a past import could not be compared; the booking document shows 2 AVASAM orders in In Progress, all Labelled.
+- **Still unknown (server side, not visible):** which CSV column becomes the OM order number and what the OM does on a double upload (U-3.5, U-3.7).
+
+## Update 2026-12-31 (local Excel/CSV handling and duplicate guard; `workflows/avasam_import.py`, offline, never uploads)
+- **No AVASAM export exists in the project**, so the order-number column is still unverified. A person points the tool at an export they are authorized to use; it reads only the header row and structure.
+- `python avasam_import.py inspect <file> [sheet]` prints sheet names, column names and the row count, never a data value.
+- `python avasam_import.py convert <file.xlsx> <new.csv> [sheet]` copies one sheet to a new UTF-8 CSV. It refuses (fail closed): several sheets without a named sheet, date cells, formulas, merged cells, duplicate or empty headers, data beyond the header, an existing destination. The CSV holds customer data: put it where the person says, never in the repo.
+- `phase1_live.py 3 --avasam-csv F --avasam-column NAME` now also accepts `.xlsx`.
+- **Duplicate guard (ours, not the OM's):** `ImportLedger` refuses the same file hash or any already-imported order number, and is recorded only after a person confirms the upload. U-3.7 (what the OM does) stays open. Before a real upload the read-only Step 3 check should also show the numbers as NOT_YET (not already in the OM).
+- **Never assumed:** the Booking Flag, which column is the order number, and whether a converted CSV is what the OM wants. All three are the person's or Lakshi's decision.
+
+### Decisions for Lakshi (consolidated)
+1. Which **Booking Flag** is chosen for an Avasam file (the dialog defaults to Book from UK, which must not be assumed). Is it by destination country, one flag for all, or one file per flag?
+2. Does the **AVASAM Excel export** get saved as CSV by staff, or is there a CSV export? Is any column edited before the import?
+3. Which **column** of the file is the order number in the OM (AVASAM order number or the seller order number)?
+4. Is importing the same file twice harmful, and how do staff know an upload finished (U-3.7, U-5.4)?
+5. Where do the imported orders sit afterwards (In Progress, as the document says, and Labelled)?
+
+## Update 2026-12-31 (the real AVASAM export, structure only; no customer data kept)
+- **Columns (31):** Order Id, Channel order reference, Full Name, Telephone No, Shipping Address1-3, Shipping Town/Region/State/Country/Post Code, CreatedDate, Currency, SKU, Product ID, Title, Quantity, Price, TotalPrice, Shipping Service, Shipping Charge, Notes 1, Notes 2, Dispatch By Date, **Order Status**, Errors, Order Total, Order VAT, Paid Total, Payment Id.
+- **Structure:** 78 rows = **75 orders**; one row per order LINE (3 orders have several lines). `Order Id` and `Channel order reference` both have 75 distinct values and map 1:1 (no order has two references, no reference two orders). Order Status is the same on every line of an order.
+- **Formats (shape only):** Order Id looks like `999999-99-999999`; Channel order reference is `99-99999-99999` or `#9999`/`#99999` (a marketplace order number, 31 of them with a leading `#`).
+- **Order Status values:** Dispatch 61 rows, RETURN 10, Cancelled 7. The export holds returned and cancelled orders too.
+- **OM lookup (read-only, six queues):** none of the 75 Order Ids, none of the 71 channel references (with or without `#`) is in the OM yet, as expected before the import. So **which one the OM uses cannot be verified until a person has imported a file**; nothing in the OM's page script names either column.
+- **Multi-row handling (built):** `phase1_live.py 3 --avasam-csv F --avasam-column "Order Id" --avasam-lines` (or `avasam_import.read_column(..., allow_repeats=True)`) returns each order once. Without `--avasam-lines` a repeated value still stops the run.
+- **Not decided here:** the column, the Booking Flag, and whether RETURN and Cancelled rows are imported.
+
+## Update 2026-12-31 (batch filter: RETURN, Cancelled and historical orders cannot enter silently)
+`avasam_import.read_batch` (used by `phase1_live.py 3 --avasam-csv F --avasam-column "Order Id" --avasam-lines --avasam-allow-status A,B [--avasam-ledger F]`):
+- returns each order once; if the file has an **Order Status** column the run **stops until a person names the allowed statuses** (no default; the message shows orders per status), a typo in an allowed status stops, and an order whose lines carry different statuses stops;
+- orders with any other status are left out and only counted; orders already in the import ledger (historical) are left out and counted; nothing left = stop.
+- Evidence limits: the OM's closed list-path set blocks `/completed` (Dispatched), so historical AVASAM orders could not be read to confirm the mapping, flag or status rules; that guard was not loosened.
+- This is a safety filter, not a business rule: which statuses are eligible is still Lakshi's decision.
+
+## Update 2026-12-31 (AVASAM "Cancelled" rows: `workflows/avasam_cancel.py`, mock-tested, presses nothing)
+Confirmed by Lakshi: CSV **Order Id** = OM order number; **Booking Flag is country-based**; CSV status **Cancelled** = find the exact OM order and use the red X Cancel.
+- **How the OM cancels (read-only, page script and list DOM):** each row has a red X (`span[title=cancel]`, seen on In Progress rows). It opens an "Are you sure?" dialog with a required Cancellation Reason (fixed list; none is AVASAM-specific) and a Cancel Order button, which posts `/cancel-order`. Merged / multi-line orders need the lines ticked by a person. The Don't send queue holds cancelled orders that already have a label.
+- **Planner (`plan`):** exact number match across the six queues. CANCEL only for one match, in **In Progress** (the only queue where the X was seen), with labelled / shipped / cancelled / merged all verified False. Already cancelled -> SKIP; already started by this tool (append-only ledger) -> SKIP; missing, ambiguous, other queue, labelled, shipped, merged or unverified -> MANUAL_REVIEW. No cancellation reason is assumed.
+- **Executor (`execute`):** one order, re-planned from rows read just now, dry run by default; live needs `OM_CANCEL_LIVE=1`, allow_live, a person-chosen reason and the exact text `approved-cancel:<order number>` (a move approval does not count); claim written before the press; no retry. The real press (`OMCanceller`) is a stub that raises: not built.
+- **Not verified, so manual:** the labelled/shipped/cancelled state of a row (the reader does not read it yet), how a cancelled order is displayed, whether New or Queue allow the X, and which reason to use for AVASAM.
+
+## Update 2026-12-31 (row states for the cancel planner; `om_reader` rows now carry labelled / shipped / merged / cancelled)
+Read-only evidence from the real In Progress list (17 rows) and one order page; nothing was pressed:
+- **labelled = True** when the row shows the label icon (`span.om-label-pdf`, title "Download the label (PDF)" or "Label from <carrier>"). All 17 rows had it, and the sub-count read "All 17, Not labelled 0, Labelled 17"; the booking document's Step 5 screenshot likewise shows the imported AVASAM orders as Labelled. **No unlabelled row was ever seen**, so absence stays None, never False.
+- **shipped = True** with the "Shipped to channel" tag (title "The channel has this order as shipped"); 11 of 17 had it, so absence is False.
+- **merged = True** with the "Multi Line" text or the "zzzmerge_order" flag chip; no marker proves a single-line order, so otherwise None. (What the zzzmerge_order flag means is not verified; it is treated as merged.)
+- **cancelled = None always**: no cancelled marker was seen (the order page shows no status, only Create shipment / Shipped to Channel / Leave).
+- `avasam_cancel.plan_from_reader(reader, numbers, reason)` reads the six queues read-only and classifies. Result today: every order goes to MANUAL_REVIEW (labelled, or a state that cannot be verified). A CANCEL decision needs an unlabelled, not-merged order whose cancelled state is verified False, which the OM's display cannot yet prove.
+- **To unlock automatic cancelling, a person must show:** (1) how an unlabelled In Progress order looks, (2) how a cancelled order appears (list or order page), (3) how a single-line order is told from a multi-line one. Also a business question: imported AVASAM orders are already Labelled, so a cancel needs the courier label cancelled too: is that always manual?
+
+## Update 2026-12-31 (cancel markers: only proven states; the rest UNKNOWN)
+Checked read-only on the real OM: the **Not labelled** sub-view (In Progress, "No label yet") and **Don't send** are both EMPTY (badges 0), so no sample row exists for an unlabelled, cancelled or single-line order. The OM's script defines the sub-views (`to_book` = Not labelled, `in_picking` = Labelled) but no row marker for them. `zzzmerge_order` is not explained anywhere in the OM's script or flag configuration (it is a data flag), so it proves nothing.
+- Reader row states are now: `labelled` True only with the label icon; `shipped` True only with the "Shipped to channel" tag (**a missing badge is UNKNOWN, not "not shipped"**); `merged` True only with the "Multi Line" text (zzzmerge_order = UNKNOWN); `cancelled` always UNKNOWN. Everything else is None and the planner sends None to a person.
+- To unlock: when a Not labelled / Don't send / single-line order exists, a person shows it (or Lakshi explains the flag); then a marker can be added with a test.

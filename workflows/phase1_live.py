@@ -9,7 +9,7 @@ and sets the environment. Every default is OFF:
 
   python phase1_live.py <2|4|5> [--numbers-file F] [--max-moves N]                  DRY RUN (default): reads, verifies, presses nothing
   python phase1_live.py <2|4|5> --live --approval approved:<ID> [--full-activation T]   one guarded live move (see phase1_run)
-  python phase1_live.py 3 [--faire-file F] [--avasam-file F | --avasam-csv F --avasam-column NAME]     STEP 3 sync check: READ-ONLY, never moves
+  python phase1_live.py 3 [--faire-file F] [--avasam-file F | --avasam-csv F --avasam-column NAME [--avasam-lines --avasam-allow-status A,B [--avasam-ledger F]]]     STEP 3 sync check: READ-ONLY, never moves
 
 Step 3 (intake): a person uploads the Avasam CSV and accepts the Faire orders (both MANUAL, nothing here does either). This then
 reads all six queues and reports, per listed order number, whether it has reached the OM and where (SYNCED / NOT_YET /
@@ -26,6 +26,8 @@ import time
 from datetime import datetime
 
 import activation_store as st
+import avasam_import as ai
+import avasam_cancel as ac
 import integration as it
 import om_driver as dr
 import om_reader as rd
@@ -42,7 +44,7 @@ def build_stack(origin, port=9222, host="127.0.0.1", allow_live=False, env=None,
         driver = dr.OMMoveDriver(endpoint, origin, ws_factory, allow_live=allow_live, env=env, sleep=sleep)
     else:
         driver = dr.OMBrowserDriver(endpoint, origin, ws_factory, allow_live=allow_live, env=env)
-    reader = rd.OMReader(tr.OMTransport(driver, sleep), clock, sleep, value_probe=value_probe, max_polls=15)   # the real OM's tab badges lag a few seconds after a filter (seen live)
+    reader = rd.OMReader(tr.OMTransport(driver, sleep), clock, sleep, value_probe=value_probe, max_polls=15, max_detail_reads=60)   # the real OM's tab badges lag a few seconds after a filter (seen live)
     return reader, driver
 
 
@@ -57,10 +59,20 @@ def read_numbers(path):
     return nums
 
 
+# What the OM's own "Upload CSV" -> "Import file" dialog does for Avasam (read from the page script, 2026-12-31; NOTHING here uploads).
+# Only the Booking Flag is required for Avasam; the dialog's defaults are Book from UK, Subsource 6, Warehouse 1, Marketplace All.
+AVASAM_IMPORT = {"menu": "Upload CSV", "dialog": "Import file", "endpoint": "/upload/csv-file", "accept": ".csv",
+                 "required_choice": "booking_flag", "flag_options": ("Book from CA", "Book from DE", "Book from FR",
+                                                                    "Book from NL", "Book from UK", "Book from US"),
+                 "default_flag": "Book from UK"}
+
+
 def read_csv_column(path, column):
     """The values of ONE named column of a person's CSV (e.g. the Avasam order numbers). Nothing else is read out of the file."""
     if not isinstance(path, str) or "://" in path or not isinstance(column, str) or not column.strip():
         raise ValueError("a local CSV file and a column name are required")
+    if not path.lower().endswith(AVASAM_IMPORT["accept"]):
+        raise ValueError("the OM import takes .csv only: save the AVASAM Excel export as CSV first (nothing converts it here)")
     with open(path, "r", encoding="utf-8-sig", newline="") as fh:
         rd_ = csv.DictReader(fh)
         if column not in (rd_.fieldnames or []):
@@ -82,12 +94,14 @@ def expected_list(faire=None, avasam=None):
 
 def _parse(argv):
     args = {"step": None, "numbers_file": None, "live": False, "approval": None, "full": None, "max_moves": 1,
-            "faire_file": None, "avasam_file": None, "avasam_csv": None, "avasam_column": None}
+            "faire_file": None, "avasam_file": None, "avasam_csv": None, "avasam_column": None, "avasam_lines": False, "avasam_allow_status": None, "avasam_ledger": None}
     it_ = iter(argv[1:])
     try:
         for a in it_:
             if a in ("2", "3", "4", "5") and args["step"] is None:
                 args["step"] = int(a)
+            elif a == "cancel" and args["step"] is None:
+                args["step"] = "cancel"
             elif a == "--numbers-file":
                 args["numbers_file"] = next(it_)
             elif a == "--faire-file":
@@ -98,6 +112,12 @@ def _parse(argv):
                 args["avasam_csv"] = next(it_)
             elif a == "--avasam-column":
                 args["avasam_column"] = next(it_)
+            elif a == "--avasam-allow-status":
+                args["avasam_allow_status"] = [x for x in next(it_).split(",") if x]
+            elif a == "--avasam-ledger":
+                args["avasam_ledger"] = next(it_)
+            elif a == "--avasam-lines":
+                args["avasam_lines"] = True
             elif a == "--live":
                 args["live"] = True
             elif a == "--approval":
@@ -125,8 +145,15 @@ def _step3(args, env, build, sync, out):
         return 2
     try:
         faire = read_numbers(args["faire_file"]) if args["faire_file"] else None
-        avasam = (read_csv_column(args["avasam_csv"], args["avasam_column"]) if args["avasam_csv"]
+        avasam = ((ai.read_batch(args["avasam_csv"], args["avasam_column"], allowed_statuses=args["avasam_allow_status"],
+                                 ledger=ai.ImportLedger(args["avasam_ledger"]) if args["avasam_ledger"] else None)
+                   if args["avasam_lines"] or args["avasam_allow_status"] or args["avasam_csv"].lower().endswith(".xlsx")
+                   else read_csv_column(args["avasam_csv"], args["avasam_column"])) if args["avasam_csv"]
                   else read_numbers(args["avasam_file"]) if args["avasam_file"] else None)
+        if isinstance(avasam, dict):                                   # a batch: orders plus counts of what was left out
+            out("AVASAM batch: %d orders from %d lines | left out by status: %s | already imported: %d"
+                % (len(avasam["orders"]), avasam["lines"], avasam["excluded"]["status"] or "none", avasam["excluded"]["already_imported"]))
+            avasam = avasam["orders"]
         expected = expected_list(faire, avasam)
     except (ValueError, OSError) as e:
         out("STOPPED: %s" % e)
@@ -149,6 +176,28 @@ def _step3(args, env, build, sync, out):
     return 0
 
 
+def _cancel(args, env, build, out):
+    """AVASAM cancellation PLAN only (read-only). Exact Order Id match; unsafe/unknown cases stay manual. Never presses."""
+    if args["live"] or args["approval"] or args["full"]:
+        out("cancel only plans: --live, --approval and --full-activation are not accepted: nothing was contacted.")
+        return 2
+    if not args["numbers_file"]:
+        out("cancel needs --numbers-file (the CSV's cancelled order ids): nothing was contacted.")
+        return 2
+    try:
+        numbers = read_numbers(args["numbers_file"])
+        reader, driver = build(env["OM_BASE_URL"], allow_live=True, env=env, move=False)
+        try:
+            plan = ac.plan_from_reader(reader, numbers)
+        finally:
+            getattr(driver, "close", lambda: None)()
+    except Exception as e:
+        out("STOPPED: %s" % e)
+        return 1
+    out("CANCEL PLAN (read-only, nothing cancelled): %s" % plan)
+    return 0
+
+
 def main(argv, env=None, build=build_stack, run=pr.run_step, out=print, sync=it.sync_report):
     env = os.environ if env is None else env
     args = _parse(argv)
@@ -159,6 +208,8 @@ def main(argv, env=None, build=build_stack, run=pr.run_step, out=print, sync=it.
     if not origin:
         out("OM_BASE_URL is not set: nothing was contacted.")
         return 2
+    if args["step"] == "cancel":
+        return _cancel(args, env, build, out)
     if args["step"] == 3:
         return _step3(args, env, build, sync, out)
     if args["live"] and not args["approval"]:

@@ -133,7 +133,7 @@ class D5StaffSafety(unittest.TestCase):
         self.assertEqual((r["status"], r["age_checked"]), ("OK", True))
 
     def test_old_missing_or_future_snapshot_stops(self):
-        for cap in ("2026-12-30T11:50:00", None, "2026-12-30T12:30:00", "not-a-time"):
+        for cap in ("2026-12-30T11:40:00", None, "2026-12-30T12:30:00", "not-a-time"):
             with self.subTest(captured=cap):
                 self.assertEqual(s2.plan(self.snap(cap), "flag_only_and_source", now=NOW)["status"], "STOP")
 

@@ -44,7 +44,7 @@ MODES = (
 )
 
 
-MAX_SNAPSHOT_AGE_SECONDS = 120   # staff work in the same queues; an old list is not trusted
+MAX_SNAPSHOT_AGE_SECONDS = 600   # reading ~30 order pages takes minutes; phase1_run re-reads the list fresh right before any move, so an old first snapshot can only cause a refusal
 
 
 def _stale_problem(snapshot, now):
@@ -203,6 +203,12 @@ def plan(snapshot, mode, now=None):
             # Same id twice: never moved, as in Steps 4 and 5. A person decides.
             duplicates.append(o["id"])
             out["ambiguous"].append({"id": o["id"], "reason": "duplicate rows in OM; person decides"})
+            continue
+        if (mode == "country_only_and_source" and o.get("status") == "New"
+                and COUNTRY_ALIASES.get(o.get("country"), o.get("country")) not in COUNTRIES):
+            # In this mode a country outside UK/DE/FR/NL is excluded whatever else is true, so its arrival time is not needed
+            # (the reader does not open the detail page of such orders).
+            out["excluded"].append({"id": o["id"], "reason": "country does not match (country=%s)" % o.get("country")})
             continue
         kind, why = _arrival(o, "id", activation)
         if kind == "historical":

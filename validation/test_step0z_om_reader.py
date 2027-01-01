@@ -378,6 +378,46 @@ class Gate(unittest.TestCase):
 
 
 # =============================================================================== JavaScript rendering
+SKELETON = "<html><head><title>Order Management</title><script>var x=1;</script></head><body><div id='app'></div></body></html>"
+
+
+class SkeletonPage(unittest.TestCase):
+    """The OM shows a ~1.6 KB empty shell (no tab strip, no 'Showing') while a big queue renders (seen live). It is LOADING."""
+
+    def test_an_empty_shell_is_loading_but_a_sign_in_page_a_list_and_a_big_page_are_not(self):
+        self.assertTrue(rd.is_loading(SKELETON))
+        self.assertFalse(rd.is_loading("<html><body>Welcome Back</body></html>"))
+        self.assertFalse(rd.is_loading(MockBrowser().open_list("/inprogress")))
+        self.assertFalse(rd.is_loading(SKELETON + "x" * (rd.SKELETON_MAX + 1)))      # a big page lacking a list still fails closed
+        self.assertFalse(rd.is_loading(""))
+
+    def test_a_skeleton_shown_for_a_while_is_waited_out_then_the_queue_is_read(self):
+        site = MockBrowser()
+        r = reader(site)
+        orig_open, left = site.open_list, {"n": 3}
+
+        def open_list(path):
+            html = orig_open(path)
+            return SKELETON if path == "/inprogress" else html
+
+        def current():
+            if left["n"] > 0:
+                left["n"] -= 1
+                return SKELETON
+            return orig_cur()
+        orig_cur = site.current
+        site.open_list, site.current = open_list, current
+        self.assertEqual(r.read_queue("In Progress")["badge"], 122)
+
+    def test_a_skeleton_that_never_fills_in_stops_the_run_within_the_poll_cap(self):
+        site = MockBrowser()
+        site.open_list = lambda path: SKELETON
+        site.current = lambda: SKELETON
+        with self.assertRaises(rd.ReaderError) as ctx:
+            reader(site, max_polls=4).read_queue("In Progress")
+        self.assertIn("did not finish", str(ctx.exception))
+
+
 class JavaScriptRendering(unittest.TestCase):
     def test_a_spinner_is_never_parsed_and_the_result_equals_the_instant_case(self):
         instant = reader(MockBrowser()).read_queue("In Progress")
@@ -1183,7 +1223,7 @@ class SnapshotsAndPlanners(unittest.TestCase):
         snap = reader(self.site()).snapshot_for(2, declared_source_filter="WITHOUT REPLACEMENT")
         started = datetime.fromisoformat(snap["captured_at"])
         self.assertEqual(s2.plan(snap, "flag_only_and_source", now=started + timedelta(seconds=30))["status"], "OK")
-        self.assertEqual(s2.plan(snap, "flag_only_and_source", now=started + timedelta(seconds=600))["status"], "STOP")
+        self.assertEqual(s2.plan(snap, "flag_only_and_source", now=started + timedelta(seconds=700))["status"], "STOP")
 
     def test_steps_4_and_5_snapshots(self):
         site = MockBrowser(queues=dict(base_ids(), New=["9300001", "9300002"], **{"In Progress": ["9300003", "9300004"]}))

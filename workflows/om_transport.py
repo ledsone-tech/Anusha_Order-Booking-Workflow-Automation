@@ -48,10 +48,14 @@ CSS_PAGE = "div.VuePagination ul.pagination li.page-item a.page-link"
 CSS_NEXT = "div.VuePagination ul.pagination li.VuePagination__pagination-item-next-page a.page-link"
 CSS_FILTER = "button"
 CSS_OPTION = "ul.list-unstyled li.col-4 div.ptb-1-custom"
+# Step 9 view filter (user-approved 2027-01-01). These two options are marked up differently from Sources (read live 2027-01-01):
+# Warehouses are `li.col-6` items, Shipping Methods are bare spans. Each selector is valid for ONE option in ONE section.
+CSS_OPTION_WH = "ul.list-unstyled li.col-6 div.ptb-1-custom"
+CSS_OPTION_SM = "span.ptb-1-custom.list.select"
 CSS_APPLY = 'button[title="Apply Filter"]'
 CSS_CLEAR = "div.d-flex.flex-wrap.mb-1.mt-2 span.select"
 ALLOWED_CSS = frozenset([CSS_TAB % c for c in PATH_CLASS.values()] +
-                        [CSS_PAGE, CSS_NEXT, CSS_FILTER, CSS_OPTION, CSS_APPLY, CSS_CLEAR])
+                        [CSS_PAGE, CSS_NEXT, CSS_FILTER, CSS_OPTION, CSS_OPTION_WH, CSS_OPTION_SM, CSS_APPLY, CSS_CLEAR])
 FORBIDDEN_TEXT = ("save", "move", "delete", "rule", "ship", "update", "create", "upload", "label", "accept", "cancel",
                   "download", "print", "logout", "signout", "settings", "resolve", "export", "inventory")
 
@@ -238,6 +242,10 @@ def filter_button_target():
 
 
 def option_target(source):
+    if source == "F2&F3":
+        return Target(CSS_OPTION_WH, text=source, section="Warehouses")
+    if source == "International":
+        return Target(CSS_OPTION_SM, text=source, section="Shipping Methods")
     return Target(CSS_OPTION, text=source, section="Sources")
 
 
@@ -292,6 +300,10 @@ class OMTransport:
             return text == "Filter" and section is None
         if css == CSS_OPTION:
             return text in rd.FILTER_SOURCES and section == "Sources"
+        if css == CSS_OPTION_WH:
+            return text == "F2&F3" and section == "Warehouses"
+        if css == CSS_OPTION_SM:
+            return text == "International" and section == "Shipping Methods"
         if css == CSS_APPLY:
             return text is None and section is None
         if css == CSS_CLEAR:
@@ -387,7 +399,7 @@ class OMTransport:
         return self.driver.snapshot()
 
     def select_source(self, name):
-        if name not in rd.FILTER_SOURCES:
+        if name not in rd.FILTER_SOURCES and name not in rd.VIEW_FILTER_OPTIONS:
             raise TransportError("source not allowed for filtering")
         self._click(option_target(name))
         return self.driver.snapshot()

@@ -156,6 +156,14 @@ class Step3(unittest.TestCase):
             with self.assertRaises(ValueError):
                 lv.read_csv_column(path, col)
 
+    def test_the_avasam_import_facts_and_excel_is_refused(self):
+        self.assertEqual((lv.AVASAM_IMPORT["accept"], lv.AVASAM_IMPORT["endpoint"], lv.AVASAM_IMPORT["required_choice"]),
+                         (".csv", "/upload/csv-file", "booking_flag"))
+        self.assertIn(lv.AVASAM_IMPORT["default_flag"], lv.AVASAM_IMPORT["flag_options"])
+        with self.assertRaises(ValueError) as cm:
+            lv.read_csv_column(self.f("orders.xlsx", "Order No" + chr(10) + "A-1" + chr(10)), "Order No")
+        self.assertIn(".csv only", str(cm.exception))
+
     def test_a_failed_sync_read_is_a_clean_stop(self):
         faire = self.f("f.txt", "F-1\n")
 

@@ -155,7 +155,9 @@ class Contract(unittest.TestCase):
 # =============================================================================== the closed set
 class ClosedSet(unittest.TestCase):
     def test_the_set_is_exactly_the_verified_selectors(self):
-        self.assertEqual(len(tr.ALLOWED_CSS), 12)
+        self.assertEqual(len(tr.ALLOWED_CSS), 14)           # 12 + the two Step 9 options (user-approved 2027-01-01)
+        self.assertEqual({tr.CSS_OPTION_WH, tr.CSS_OPTION_SM},
+                         {"ul.list-unstyled li.col-6 div.ptb-1-custom", "span.ptb-1-custom.list.select"})
         self.assertEqual({c for c in tr.ALLOWED_CSS if c.startswith("div.listing-tap")},
                          {"div.listing-tap div.tap.%s" % c for c in tr.PATH_CLASS.values()})
         self.assertEqual(set(tr.PATH_CLASS), set(VERIFIED.values()))

@@ -68,6 +68,7 @@ STEPS = {2: ("New", "new_count", "id", "New"), 4: ("New", "new_count", "ref", "N
          5: ("In Progress", "queue_count", "ref", "In Progress")}
 
 # The only Sources the reader may ever filter by: the ones Steps 2, 4 and 5 use.
+STEP2_COUNTRIES = ("United Kingdom", "Germany", "France", "Netherlands")   # = step02_plan (Lakshi, final)
 FILTER_SOURCES = ("WITHOUT REPLACEMENT", "FAIRE", "AVASAM", "REPLACEMENT")   # REPLACEMENT: only to prove it is excluded from WITHOUT REPLACEMENT
 # U24 (verified read-only 2026-12-31): WITHOUT REPLACEMENT is a SYNTHETIC option. Selecting it sets the filter's `sources` to
 # [9999]; the OM looks chip labels up in its own 19-source list, which has no 9999, so the applied chip has an EMPTY label.
@@ -75,6 +76,14 @@ FILTER_SOURCES = ("WITHOUT REPLACEMENT", "FAIRE", "AVASAM", "REPLACEMENT")   # R
 # then exactly one chip with this label and the Source colour. Any other label, colour or chip count is refused.
 SOURCE_CHIP_LABELS = {"WITHOUT REPLACEMENT": ""}
 SOURCE_INTERNAL_VALUES = {"WITHOUT REPLACEMENT": [9999]}      # the page's internal `sources` value; see value_probe
+
+
+# Step 9 (user-approved 2027-01-01, view only): exactly these two extra panel options may be selected, together, for the
+# UK + International list. option label -> its panel section. Nothing else beyond FILTER_SOURCES can ever be selected.
+VIEW_FILTER_OPTIONS = {"F2&F3": "Warehouses", "International": "Shipping Methods"}
+STEP9_VIEW_OPTIONS = ("F2&F3", "International")
+# Observed live 2027-01-01: the applied chips read exactly these labels (Shipping Methods chips are lower-case). Anything else is refused.
+STEP9_CHIP_LABELS = ("F2&F3", "international")
 
 
 def source_chip_label(source):
@@ -142,6 +151,12 @@ class _Page(HTMLParser):
             i = _ORDER_LINK.fullmatch(a["href"]).group(1)
             self.order_ids.append(i)
             self._link = {"id": i, "text": ""}
+        if self._row_li:                                           # state markers inside an order row (seen live, read-only)
+            title = a.get("title") or ""
+            if "om-label-pdf" in cls or title.startswith("Label from ") or title == "Download the label (PDF)":
+                self.events.append(("mark", "label"))
+            if title == "The channel has this order as shipped":
+                self.events.append(("mark", "shipped_channel"))
         if "tap" in cls and "active" in cls:
             self.active_tabs.append(next((_TAB_CLASS[c] for c in cls if c in _TAB_CLASS), "?"))
         if tag == "button" and a.get("title"):
@@ -154,7 +169,7 @@ class _Page(HTMLParser):
         elif tag == "span" and "alert" in cls and "select" in cls:
             self._chip = {"label": "", "remove": False, "depth": 1,
                           "color": next((c for c in cls if c.startswith("alert-")), "")}
-        if tag == "div" and "ptb-1-custom" in cls and "selected" in cls:
+        if tag in ("div", "span") and "ptb-1-custom" in cls and "selected" in cls:
             self._sel = {"label": ""}
 
     def handle_endtag(self, tag):
@@ -179,7 +194,7 @@ class _Page(HTMLParser):
                 if self._chip["remove"]:
                     self.chips.append({"label": self._chip["label"].strip(), "color": self._chip["color"]})
                 self._chip = None
-        if tag == "div" and self._sel is not None:
+        if tag in ("div", "span") and self._sel is not None:
             self.selected.append(self._sel["label"].strip())
             self._sel = None
 
@@ -207,7 +222,44 @@ def looks_like_sign_in(html):
 
 def is_loading(html):
     """The spinner state seen live: 'Processing...' with the tab strip but no 'Showing n orders'."""
-    return isinstance(html, str) and "Processing" in html and not _SHOWING.search(re.sub(r"<[^>]+>", " ", html))
+    if not isinstance(html, str):
+        return False
+    text = re.sub(r"<[^>]+>", " ", html)
+    if "Processing" in html and not _SHOWING.search(text):
+        return True
+    return is_skeleton(html)
+
+
+SKELETON_MAX = 20000      # seen live 2026-12-31/2027-01-01: the empty shell shown while a big queue renders is ~1.6 KB
+
+
+def is_skeleton(html):
+    """The empty page shell the OM shows for a moment while a queue renders (seen live: ~1.6 KB, no tab strip, no 'Showing').
+    It counts as LOADING, so the bounded polling waits for it. A sign-in page is never a skeleton, and a big page that merely lacks
+    the list structure is not either: that still fails closed. If it never fills in, the poll cap stops the run."""
+    if not isinstance(html, str) or not html.strip() or looks_like_sign_in(html) or len(html) > SKELETON_MAX:
+        return False
+    text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", re.sub(r"(?is)<(script|style).*?</\1>", " ", html)))
+    return _TABS.search(text) is None and _SHOWING.search(text) is None
+
+
+# What a row shows about the order's state. ONLY what was proven on the real OM (In Progress, 17 rows, 2026-12-31). A state with no
+# proof stays None = UNKNOWN, and the cancellation planner sends UNKNOWN to a person. A missing badge is never proof of the opposite.
+#   labelled  True  = the label icon / "Label from <carrier>" title is on the row. Unlabelled rows were never seen (Not labelled was 0),
+#                     so there is no marker for it: None.
+#   shipped   True  = the "Shipped to channel" tag. Absent = None (a missing badge is not proof of "not shipped").
+#   merged    True  = the "Multi Line" text (the OM's own order_merge value 'multi_line'). The "zzzmerge_order" flag chip has no explanation
+#                     in the OM's script or flag configuration: it proves nothing either way, so it gives None. No single-line marker
+#                     is known: None.
+#   cancelled None always: no cancelled marker was ever seen (Don't send was empty; the order page shows no status).
+_MERGE_TEXT = ("Multi Line",)
+
+
+def _states(chunks, marks):
+    return {"labelled": True if "label" in marks else None,
+            "shipped": True if "shipped_channel" in marks else None,
+            "merged": True if any(c in _MERGE_TEXT for c in chunks) else None,
+            "cancelled": None}
 
 
 def _rows(events):
@@ -216,12 +268,14 @@ def _rows(events):
     rows, cur = [], None
     for ev in events:
         if ev[0] == "rowstart":
-            cur = {"id": None, "number": "", "chunks": [], "links": 0}
+            cur = {"id": None, "number": "", "chunks": [], "links": 0, "marks": set()}
             rows.append(cur)
         elif ev[0] == "rowend":
             cur = None
         elif cur is None:
             continue
+        elif ev[0] == "mark":
+            cur["marks"].add(ev[1])
         elif ev[0] == "link":
             cur["links"] += 1
             cur["id"], cur["number"] = ev[1], ev[2]
@@ -243,7 +297,8 @@ def _rows(events):
                     "country_conflict": len(countries) > 1,
                     "flag": flags[0] if len(flags) == 1 else None,               # none or several: unknown
                     "flags": flags, "order_date": date, "order_time": time,
-                    "date_suspect": bool(date) and int(date[:4]) < 2000})        # e.g. year 0026 seen on an Avasam order
+                    "date_suspect": bool(date) and int(date[:4]) < 2000,
+                    **_states(r["chunks"], r["marks"])})        # e.g. year 0026 seen on an Avasam order
     return out
 
 
@@ -361,7 +416,10 @@ class OMReader:
         elif action == "open_filter_panel":
             ok = self._open is not None and arg is None and self._filter is None
         elif action == "select_source":
-            ok = self._filter == "panel" and isinstance(arg, str) and arg in FILTER_SOURCES
+            ok = isinstance(arg, str) and (
+                (self._filter == "panel" and (arg in FILTER_SOURCES or arg == STEP9_VIEW_OPTIONS[0]))
+                or (isinstance(self._filter, tuple) and self._filter[0] == "selected" and self._filter[1] == STEP9_VIEW_OPTIONS[0]
+                    and arg == STEP9_VIEW_OPTIONS[1]))                      # the second of the two Step 9 options only
         elif action == "apply_filter":
             ok = isinstance(self._filter, tuple) and self._filter[0] == "selected" and arg is None
         elif action == "clear_filters":
@@ -539,6 +597,50 @@ class OMReader:
             self._abort_filter(queue)
             raise
 
+    def apply_step9_view_filters(self, queue):
+        """Step 9, VIEW ONLY: select Warehouses = F2&F3 and Shipping Methods = International, apply, and verify from the
+        page that exactly those two chips show. Any surprise closes or clears the filter and raises. Saves nothing."""
+        if self._filter is not None or self._chips_expected is not None:
+            raise ReaderError("a filter is already in progress; clear it first")
+        first = self._settle_list(self._do("open_list", self.queue_paths[queue]), queue, 1)
+        if first["chips"]:
+            raise ReaderError("a filter is already active on the page; a person must clear it first")
+        a, b = STEP9_VIEW_OPTIONS
+        try:
+            html = self._do("open_filter_panel", None)
+            self._filter = "panel"
+            stale = parse_filter_panel(html)["selected"]
+            if stale:
+                raise ReaderError("the filter panel already shows %s selected (stale selection); nothing was clicked" % stale)
+            html = self._do("select_source", a)
+            self._filter = ("selected", a)
+            if parse_filter_panel(html)["selected"] != [a]:
+                raise ReaderError("the panel does not show exactly %s selected" % a)
+            html = self._do("select_source", b)
+            self._filter = ("selected", STEP9_VIEW_OPTIONS)
+            if sorted(parse_filter_panel(html)["selected"]) != sorted([a, b]):
+                raise ReaderError("the panel does not show exactly %s selected" % [a, b])
+            html = self._do("apply_filter", None)
+            self._filter = ("applied", STEP9_VIEW_OPTIONS)
+            self._chips_expected = None                              # chip labels for these options are checked just below
+            seen = self._settle_list_any_chips(html, queue)
+            labels = sorted(c["label"] for c in seen["chips"])
+            if labels != sorted(STEP9_CHIP_LABELS):
+                raise ReaderError("the active chips are %s, expected %s" % (labels, sorted(STEP9_CHIP_LABELS)))
+            self._chips_expected = [c["label"] for c in seen["chips"]]
+        except Exception:
+            self._abort_filter(queue)
+            raise
+
+    def _settle_list_any_chips(self, html, queue):
+        self._chips_expected = None
+        for _ in range(self.max_polls + 1):                          # the chips appear a moment after Apply
+            seen = self._settle_list(html, queue, 1)
+            if len(seen["chips"]) >= len(STEP9_CHIP_LABELS):
+                return seen
+            html = self._poll()
+        return seen
+
     def _abort_filter(self, queue):
         """Best effort to leave the view as found. Never hides the original error. The state is reset ONLY when the
         panel was closed or Clear All was verified; otherwise the reader stays 'dirty' and refuses a new filter."""
@@ -558,6 +660,7 @@ class OMReader:
         if not (isinstance(self._filter, tuple) and self._filter[0] == "applied"):
             raise ReaderError("no applied filter to clear")
         source = self._filter[1]
+        restore = list(self._chips_expected) if (source == STEP9_VIEW_OPTIONS and self._chips_expected) else None
         try:                                                    # nothing filtered (it never took, or was lost): already clean
             html = self._poll()
             if not is_loading(html) and not parse_list_page(html)["chips"]:
@@ -572,7 +675,10 @@ class OMReader:
             if seen["chips"]:
                 raise ReaderError("a filter chip is still showing after Clear All")
         except Exception:
-            self._chips_expected = [source_chip_label(source)]
+            if source == STEP9_VIEW_OPTIONS:                    # a view filter: keep the verified chip labels, never a tuple
+                self._chips_expected = restore if restore is not None else list(STEP9_CHIP_LABELS)
+            else:
+                self._chips_expected = [source_chip_label(source)]
             raise
         self._filter = None
         self._chips_expected = None
@@ -621,7 +727,12 @@ class OMReader:
             badge, rows = self.read_rows(queue)
         orders = [{id_key: r["id"], "status": status, "country": r["country"], "flag": r["flag"]} for r in rows]
         if activation is not None:
-            orders = self.with_created_at(orders, activation, key=id_key)
+            if step == 2:                       # Step 2 can only ever move UK/DE/FR/NL orders: do not open the others' detail pages
+                eligible = [o for o in orders if o["country"] in STEP2_COUNTRIES]
+                enriched = {o[id_key]: o for o in self.with_created_at(eligible, activation, key=id_key)}
+                orders = [enriched.get(o[id_key], o) for o in orders]
+            else:
+                orders = self.with_created_at(orders, activation, key=id_key)
         snap = {"page_state": "queue", count_key: badge, "orders": orders, "captured_at": started, "page_limit": PAGE_SIZE}
         if declared_source_filter is not None:
             snap["om_source_filter"] = declared_source_filter
