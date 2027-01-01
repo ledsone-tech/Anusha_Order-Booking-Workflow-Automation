@@ -25,27 +25,27 @@ Teams/Discord message (a person pastes a record, or the mock/gated feeds and `st
 | Read the request | PERSON | no access |
 | Find the order | READY | U57 if not found |
 | Cancel | **CONTROL_CONFIRMED_BEHAVIOUR_UNKNOWN** | **U36**. Owner-confirmed from an OM screenshot: the **red X is Cancel**, the **red trash-bin is a separate Delete** (never used). We have not clicked or inspected it and hold no selector; red X icons also appear on flag badges in list rows, so it must be identified from the screenshot, not by the icon. UNKNOWN: what to do when a label or shipment exists, what happens after the click, requester verification. Irreversible: never auto-approved. |
-| Address change | MISSING_CONTROL | **U37**. The only edit icon on the order page is for the customer email. |
-| Alternative | MISSING_RULE | **U38**. What an "alternative" is and who approves it. |
+| Address change | MISSING_CONTROL | **U37** (evidence review 2027-01-01). The address is plain text on the order page; the only edit icon is for the customer email. None of the document's screenshots shows an address screen (none are in the Step 11 section). Static evidence only: a control shown only on interaction, on another page, or on the sales channel would not have appeared. Next: the owner's screenshot of the address-edit screen, or a read-only look at ONE named order page with a person pointing at the control. |
+| Alternative | MISSING_RULE | **U38** (evidence review 2027-01-01). The meaning is not defined anywhere; the only mention is the Step 11 line. Candidate readings that exist in the OM but are NOT confirmed: a different product/SKU (the only documented item change is Step 7 wrong-SKU correction, U27/U31), a replacement order (Sources REPLACEMENT / RESEND, `Rep_*` saved filters), a different shipping service, a different warehouse. Replacement item identification and the control are unknown; no item-change control was seen on the order page. Nothing is built for an assumed meaning. |
 | Tell the requester | PERSON | automation never replies |
 
 ### 2. Packlist label issue: Hold -> Warehouse change -> OK
 | Step | State | Blocker |
 |---|---|---|
 | Read / find | PERSON / READY | |
-| **Hold the order** | KNOWN_CONTROL_NOT_CONFIGURED | **U56**. Move > destination Hold was verified once on a New order (U18). `hold_move.py` is fixed to Steps 2, 4, 5 (their sources, queues and chips); a packlist order's queues and required chips are not given. Not imported, not called. |
+| **Hold the order** | KNOWN_CONTROL_NOT_CONFIGURED | **U56**. Move > destination Hold was verified once on a New order (U18). `hold_move.py` is fixed to Steps 2, 4, 5. The source queue for a packlist issue is NOT stated. Evidence only, not confirmed: In Progress has a "Labelled" sub-tab (has a label, waiting to be picked and moved to Dispatched); Packing is another candidate. Not imported, not called. |
 | Check the requested warehouse | NEEDS_INPUT, then DRY_RUN_OK / REFUSED / ALREADY_THERE | Exact match against the OM's warehouse options ("No Warehouse" excluded); case, spacing and look-alikes are refused. A person types the name (message text is never read). |
-| **Change the warehouse** | MISSING_CONTROL | **U39**. A warehouse is plain text on the order and only a filter group in the panel: no control to change it was seen. |
-| **OK** | MISSING_RULE | **U39**. What "OK" is (a button, a move, a message) and how the order leaves Hold. |
+| **Change the warehouse** | **CONTROL_DOCUMENTED_NOT_IDENTIFIED** | **U39** (evidence review 2027-01-01). CORRECTION: the document describes a warehouse change as an existing OM action on a filtered selection with a confirm step (Step 14 choose the warehouse and confirm; Step 20 change the warehouse name to Unit 3; Step 34 the same). Not identified in the OM: which button or dialog, whether it works on one order. The document's names (Unit 3, Unit 4, Schmutter, Kronen) differ from the OM's (UK Unit3, UK Unit4, Trossingen schmutter str, Trossingen kronen str): mapping not confirmed, so only exact OM names are accepted. |
+| **OK** | MISSING_RULE | **U39**. Not defined. Candidate readings, none confirmed: the confirm step of the warehouse choice (Step 14: "choose and confirm"); a Move out of Hold (Step 14 moves Hold orders to In Progress); booking after the change (the group's message says "change the warehouse and book"). |
 The documented order (Hold, then warehouse, then OK) is kept and tested.
 
 ### 3. Germany not sending -> OM stock check -> Book from UK
 | Step | State | Blocker |
 |---|---|---|
 | Read / find | PERSON / READY | |
-| **Check stock in the OM** | MISSING_CONTROL | **U40**. No stock view was inspected. A person who checked supplies the values. |
+| **Check stock in the OM** | **SCREEN_IDENTIFIED_RULE_MISSING** | **U40** (evidence review 2027-01-01). The stock screen is the **Products page** (Step 15 and its screenshot; the LEDSone app, not the order list): per SKU it shows German Inv, DE Location, UK Stock (Total, Unit 1/2/3/5, Supply) and 30 days sales. Its URL is unknown (U31) and reading it is not approved. Unknown: which figures count as German/UK stock, quantity and combo-SKU handling, who confirms, what if neither has stock (Step 16 suggests Hold; unconfirmed here). A person who checked supplies the values. |
 | Decide | NEEDS_INPUT, then DRY_RUN_OK | Reuses `germany_not_sending`: CANDIDATE_BOOK_FROM_UK only if German stock is verified absent AND UK stock verified present; an order already Book from UK = NO_ACTION; anything else = PERSON. The info flag "DE out of stock -> UK", when on the order, is shown as evidence only (its meaning is unverified, U32/U34) and never replaces the stock check. |
-| **Book from UK** | MISSING_CONTROL | **U33**. No Booking Flag control was found on the list or order page; `step09_flag_update` is Book from DE only and disabled (`LIVE_WRITES_BUILT = False`). |
+| **Book from UK** | **CONTROL_DOCUMENTED_NOT_IDENTIFIED** | **U33** (evidence review 2027-01-01). CORRECTION: the document describes the booking-flag change as an existing action on a filtered list (Step 9 to DE; Step 14: orders without German stock get the UK flag), so it exists. Not identified in the OM: button or dialog, one order or a selection, confirm, undo; none on the order page or list toolbar; flag badges have only a remove icon. Unknown whether a UK warehouse choice follows. `step09_flag_update` is Book from DE only and disabled (`LIVE_WRITES_BUILT = False`). |
 
 ## What is missing, exactly
 **OM controls (nothing to click has been found or approved):** change an address (U37); change a warehouse (U39); see German/UK stock (U40); set Booking Flag Book from UK (U33); plus, for Hold, a configured and guarded executor for these orders (U56).
@@ -91,11 +91,23 @@ Once each answer exists the remaining work is one guarded executor per workflow 
 | # | Question | Status | What is still unanswered |
 |---|---|---|---|
 | 1 | Cancel; what if a label exists | PARTLY ANSWERED | Control confirmed (red X). Unknown: label/shipment handling, post-click behaviour, requester verification (U36). |
-| 2 | Where is the address edited | UNANSWERED | Screen, button, label case, who confirms (U37). Only the email edit icon was seen. |
-| 3 | What is an alternative | UNANSWERED | Meaning, who decides, where (U38). |
+| 2 | Where is the address edited | UNANSWERED (evidence reviewed, nothing found) | Whether it is in the OM at all, the screen, the save step, label case, who confirms (U37). Only the email edit icon was seen; no document screenshot shows it. |
+| 3 | What is an alternative | UNANSWERED (evidence reviewed, nothing found) | Which of the candidate readings it is, how the replacement item is identified, who decides, the control (U38). |
 | 4 | Hold from which status; where is the warehouse changed | UNANSWERED | Source queues (U56), the warehouse control (U39). The Hold move itself was verified once; the warehouse control was not seen. |
 | 5 | What is "OK" | UNANSWERED | Button, move or message; release from Hold and to which status (U39). |
 | 6 | How stock is verified; where Book from UK is set | UNANSWERED | Stock screen, who confirms (U40); the Booking Flag control, undo, and the meaning of the info flag (U33). |
 | 7 | Which reference; which queues | UNANSWERED | What staff write and which queues to search (U57). The local lookup matches the order number on list rows. |
 The questions Lakshi still has to answer, without the confirmed facts, are in `documentation/lakshi-step11-open-questions.md`.
+
+### Packlist label issue: evidence review (2027-01-01, offline)
+- **Confirmed:** Move with destination Hold works (once, on a New order); the Move dialog also offers Inprogress and Dispatched; a warehouse change exists as an OM action (per the document, Steps 14, 20, 34); the warehouse options in the panel (11 places plus "No Warehouse").
+- **Not identified:** the source queue (U56); the warehouse-change button or dialog and its confirm step (U39); what "OK" is and where the order goes afterwards (U39); whether booking follows.
+- **Caution for the intake:** the Teams Packlist group is also where picking posts are made (Step 34: "post the picking in the Teams Packlist and label issues group"), so a message there is not automatically a label-issue request. The intake already keeps a channel-only kind UNCERTAIN.
+- Step table now: `CONTROL_DOCUMENTED_NOT_IDENTIFIED` (1 step) joins the matrix: 10 PERSON, 5 READY, 3 MISSING_CONTROL, 2 MISSING_RULE, 2 NEEDS_INPUT, 1 KNOWN_CONTROL_NOT_CONFIGURED, 1 CONTROL_CONFIRMED_BEHAVIOUR_UNKNOWN, 1 CONTROL_DOCUMENTED_NOT_IDENTIFIED (25).
+
+### Germany not sending: evidence review (2027-01-01, offline)
+- **Confirmed (from the document and its screenshot):** the stock screen is the Products page; Step 14 and Step 9 describe booking-flag changes as existing actions on a filtered list; the OM shows the info flag "DE out of stock -> UK" on some Book from UK orders (3 of the 6 orders read on 2027-01-01).
+- **Unknown:** the stock figures and rule, combo handling, who confirms, what sets the info flag, the flag-change control and undo, whether a UK warehouse choice follows, and what to do when neither side has stock.
+- **Caution:** the Products page has its own red X action; it is a different page from the order list's Cancel (U36). Never conflate them.
+- Matrix of 25 steps: 10 PERSON, 5 READY, 1 MISSING_CONTROL (address), 2 MISSING_RULE, 2 NEEDS_INPUT, 1 KNOWN_CONTROL_NOT_CONFIGURED (Hold), 1 CONTROL_CONFIRMED_BEHAVIOUR_UNKNOWN (Cancel), 2 CONTROL_DOCUMENTED_NOT_IDENTIFIED (warehouse change, Book from UK), 1 SCREEN_IDENTIFIED_RULE_MISSING (stock).
 

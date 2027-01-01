@@ -102,6 +102,18 @@ class MsgPost(unittest.TestCase):
                 self.assertEqual(step(p, 4)["state"], "PERSON")                  # the reply is always a person's
                 self.assertFalse(p["can_execute"])
 
+    def test_alternative_is_never_given_an_assumed_meaning(self):
+        p = wf.plan_request(req("alternative", REF_CANCEL))
+        d = step(p, 3)["detail"]
+        self.assertEqual((step(p, 3)["state"], step(p, 3)["blockers"], p["blocked_by"]), ("MISSING_RULE", ["U38"], ["U38"]))
+        for candidate in ("different product/SKU", "replacement order", "shipping service", "warehouse"):
+            self.assertIn(candidate, d)
+        self.assertIn("NOT confirmed", d)
+        self.assertIn("No meaning is assumed", d)
+        self.assertFalse(p["can_execute"])
+        self.assertEqual([s["state"] for s in p["steps"] if s["n"] == 3], ["MISSING_RULE"])
+        self.assertIn("none is confirmed", " ".join(s11.UNCLEAR["alternative"]))
+
     def test_cancel_is_flagged_irreversible_and_its_evidence_names_what_was_seen(self):
         p = wf.plan_request(req("cancel", REF_CANCEL))
         self.assertTrue(p["irreversible"])
@@ -140,9 +152,31 @@ class Packlist(unittest.TestCase):
         self.assertEqual((s["state"], s["blockers"]), ("KNOWN_CONTROL_NOT_CONFIGURED", ["U56"]))
         self.assertIn("Steps 2, 4, 5", s["detail"])
 
+    def test_the_packlist_evidence_is_recorded_without_claiming_more_than_it_shows(self):
+        p = wf.plan_request(req("warehouse_change", REF_PACK))
+        hold, change, ok = step(p, 3)["detail"], step(p, 5)["detail"], step(p, 6)["detail"]
+        self.assertIn("NOT stated", hold)
+        self.assertIn("Evidence only, not confirmed", hold)
+        self.assertIn("Labelled", hold)
+        for step_no in ("Step 14", "Step 20", "Step 34"):
+            self.assertIn(step_no, change)
+        self.assertIn("NOT identified", change)
+        self.assertIn("mapping is not confirmed", change)
+        self.assertIn("NOT confirmed", ok)
+        for reading in ("confirm step", "Move out of Hold", "booking after the change"):
+            self.assertIn(reading, ok)
+        self.assertEqual(step(p, 5)["who"], "blocked")
+        self.assertFalse(p["can_execute"])
+
+    def test_the_document_names_and_the_om_names_of_warehouses_are_kept_apart(self):
+        self.assertEqual(wf.OM_EVIDENCE["in_progress_subtabs"], ["All", "Not labelled", "Labelled"])
+        for short in ("Unit 3", "Unit 4", "Schmutter", "Kronen"):
+            self.assertNotIn(short, wf.WAREHOUSE_TARGETS)                     # only exact OM names are accepted; aliases are not guessed
+        self.assertEqual(step(wf.plan_request(req("warehouse_change", REF_PACK, requested_warehouse="Unit 3")), 4)["state"], "REFUSED")
+
     def test_warehouse_change_and_ok_are_missing_not_guessed(self):
         p = wf.plan_request(req("warehouse_change", REF_PACK))
-        self.assertEqual((step(p, 5)["state"], step(p, 5)["blockers"]), ("MISSING_CONTROL", ["U39"]))
+        self.assertEqual((step(p, 5)["state"], step(p, 5)["blockers"]), ("CONTROL_DOCUMENTED_NOT_IDENTIFIED", ["U39"]))
         self.assertEqual((step(p, 6)["state"], step(p, 6)["blockers"]), ("MISSING_RULE", ["U39"]))
         self.assertEqual(set(p["blocked_by"]), {"U39", "U56"})
 
@@ -190,7 +224,7 @@ class GermanyNotSending(unittest.TestCase):
     def test_candidate_only_when_german_stock_is_absent_and_uk_stock_present(self):
         p = self.go({"de_stock_known": True, "de_stock_ok": False, "uk_stock_ok": True})
         self.assertIn("CANDIDATE_BOOK_FROM_UK", step(p, 4)["detail"])
-        self.assertEqual((step(p, 5)["state"], step(p, 5)["blockers"]), ("MISSING_CONTROL", ["U33"]))
+        self.assertEqual((step(p, 5)["state"], step(p, 5)["blockers"]), ("CONTROL_DOCUMENTED_NOT_IDENTIFIED", ["U33"]))
         self.assertIn("once U33 and U40 are answered", step(p, 5)["detail"])
         self.assertFalse(p["can_execute"])
 
@@ -220,7 +254,19 @@ class GermanyNotSending(unittest.TestCase):
 
     def test_the_stock_check_itself_is_a_missing_om_control(self):
         p = self.go()
-        self.assertEqual((step(p, 3)["state"], step(p, 3)["blockers"]), ("MISSING_CONTROL", ["U40"]))
+        self.assertEqual((step(p, 3)["state"], step(p, 3)["blockers"]), ("SCREEN_IDENTIFIED_RULE_MISSING", ["U40"]))
+
+    def test_the_germany_evidence_is_recorded_without_claiming_more_than_it_shows(self):
+        p = self.go({"de_stock_known": True, "de_stock_ok": False, "uk_stock_ok": True})
+        stock, book = step(p, 3)["detail"], step(p, 5)["detail"]
+        for word in ("Products page", "German Inv", "UK Stock", "URL is unknown", "not approved", "UNKNOWN", "combo SKUs"):
+            self.assertIn(word, stock)
+        for word in ("Step 9", "Step 14", "EXISTS", "NOT identified", "UK warehouse choice"):
+            self.assertIn(word, book)
+        self.assertIn("Products page", wf.OM_EVIDENCE["stock_screen"])
+        self.assertIn("never conflate", wf.OM_EVIDENCE["products_page_red_x"])
+        self.assertEqual(step(p, 3)["who"], "blocked")
+        self.assertFalse(p["can_execute"])
 
     def test_an_order_that_is_not_found_is_still_decided_from_the_stock_values_but_flagged(self):
         p = self.go({"de_stock_known": True, "de_stock_ok": False, "uk_stock_ok": True}, found=False)
@@ -338,7 +384,8 @@ class Status(unittest.TestCase):
     def test_the_completion_matrix_is_exact(self):
         st = wf.completion_status()
         self.assertFalse(st["can_execute_anything"])
-        self.assertEqual(st["state_counts"], {"PERSON": 10, "READY": 5, "MISSING_CONTROL": 4, "MISSING_RULE": 2, "CONTROL_CONFIRMED_BEHAVIOUR_UNKNOWN": 1,
+        self.assertEqual(st["state_counts"], {"PERSON": 10, "READY": 5, "MISSING_CONTROL": 1, "MISSING_RULE": 2, "CONTROL_CONFIRMED_BEHAVIOUR_UNKNOWN": 1,
+                                              "CONTROL_DOCUMENTED_NOT_IDENTIFIED": 2, "SCREEN_IDENTIFIED_RULE_MISSING": 1,
                                               "KNOWN_CONTROL_NOT_CONFIGURED": 1, "NEEDS_INPUT": 2})
         self.assertEqual(sum(st["state_counts"].values()), 25)
         self.assertEqual(sorted(st["rules_for_lakshi"]), ["U33", "U36", "U37", "U38", "U39", "U40", "U56"])
@@ -349,10 +396,13 @@ class Status(unittest.TestCase):
         self.assertEqual([c["step"] for c in wf.completion_status()["confirmed_controls_behaviour_unknown"]], ["Cancel the order as requested"])
         self.assertEqual(miss[("msg_post", "address_change", "Change the address as requested")], ["U37"])
         self.assertEqual(miss[("packlist", "warehouse_change", "Hold the order")], ["U56"])
-        self.assertEqual(miss[("packlist", "warehouse_change", "Change the warehouse")], ["U39"])
-        self.assertEqual(miss[("germany", "no_german_stock", "Check German and UK stock in the OM")], ["U40"])
-        self.assertEqual(miss[("germany", "no_german_stock", "Book from UK")], ["U33"])
-        self.assertEqual(len(miss), 5)
+        self.assertNotIn(("packlist", "warehouse_change", "Change the warehouse"), miss)        # documented as existing, not identified
+        st = wf.completion_status()
+        self.assertNotIn(("germany", "no_german_stock", "Check German and UK stock in the OM"), miss)       # screen identified from the document
+        self.assertNotIn(("germany", "no_german_stock", "Book from UK"), miss)                            # documented as existing
+        self.assertEqual([c["step"] for c in st["screens_identified_rule_missing"]], ["Check German and UK stock in the OM"])
+        self.assertEqual([c["step"] for c in st["documented_controls_not_identified"]], ["Change the warehouse", "Book from UK"])
+        self.assertEqual(len(miss), 2)                                                                    # the address control and the Hold executor
 
     def test_no_step_of_any_workflow_is_executable(self):
         for kind in wf.WORKFLOW_OF_KIND:

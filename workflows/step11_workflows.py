@@ -9,6 +9,8 @@ For each request it produces an ordered list of steps. Every step says WHO does 
   PERSON                           only a person can do it (we have no Teams/Discord access and must not send messages)
   NEEDS_INPUT                      a value or snapshot a person must supply first
   KNOWN_CONTROL_NOT_CONFIGURED     the OM control was seen working once, but no guarded executor exists for this workflow
+  SCREEN_IDENTIFIED_RULE_MISSING   the screen is identified from the document (stock: the Products page) but the rule for using it is not given
+  CONTROL_DOCUMENTED_NOT_IDENTIFIED the workflow document describes the action as existing, but no OM screen or control has been identified
   CONTROL_CONFIRMED_BEHAVIOUR_UNKNOWN  the owner confirmed the control exists (Cancel = red X); what it does after the click, and what a
                                    label or shipment changes, is not known and is not guessed
   MISSING_CONTROL                  no OM control was found in the read-only inspections: NOT guessed
@@ -32,7 +34,7 @@ MAX_REQUESTS = 25
 # What the read-only OM inspections showed (2026-12-30 .. 2027-01-01). Anything not listed here was NOT seen.
 OM_EVIDENCE = {
     "order_page_buttons": ["Amazon Buy Shipping", "Create shipment", "Leave"],          # one order page, read-only
-    "order_page_edit_icons": ["customer email"],
+    "order_page_edit_icons": ["customer email"],                                        # static page only; nothing was hovered or clicked (U37)
     "list_toolbar": ["Shipment", "Move", "Shiped", "Soldlist", "Packlist", "Instruction/Jobsheet", "Delete", "Rule Run", "Update Inventory",
                      "Refresh Selro Orders"],
     "move_dialog_destinations": ["Inprogress", "Hold", "Dispatched"],                  # Hold verified ONCE on a New order (U18, Steps 2/4/5)
@@ -40,6 +42,11 @@ OM_EVIDENCE = {
                           "Trossingen kronen str", "US1", "F2&F3", "No Warehouse"],       # a FILTER group; no control to change a warehouse was seen
     "booking_flags": ["Book from CA", "Book from DE", "Book from FR", "Book from NL", "Book from UK", "Book from US"],   # shown as plain badges
     "info_flags": ["DE out of stock → UK"],                                        # meaning unverified (U32, U34)
+    "warehouse_change_in_document": "Steps 14, 20 and 34 describe changing/choosing a warehouse on a filtered selection, with a confirm step (no control identified in the OM)",
+    "in_progress_subtabs": ["All", "Not labelled", "Labelled"],                       # 'Labelled' = has a label: waiting to be picked and moved to Dispatched
+    "stock_screen": "Products page of the LEDSone app (Step 15 screenshot): German Inv, DE Location, UK Stock Total / Unit 1, 2, 3, 5 / Supply, 30 days sales; URL unknown (U31)",
+    "flag_change_in_document": "Steps 9 and 14 describe changing the booking flag (DE / UK) on a filtered list (no control identified in the OM)",
+    "products_page_red_x": "the Products page has its own red X action: a different page and a different action from the order list's Cancel (U36); never conflate them",
     "views": ["Wrong Sku", "Amazon Cancel Request"],                                    # 'Some Filters' entries; what they select is unverified
     # OWNER-CONFIRMED from an OM screenshot (2027-01-01); we have not clicked or inspected either control ourselves:
     "cancel_control": "the red X is the Cancel button",
@@ -51,13 +58,13 @@ EXTRA_KEYS = ("requested_warehouse", "current_warehouse", "stock")   # the only 
 SNAPSHOT_MAX_AGE_S = 1800
 
 RULES = {   # every blocker id used below -> what is needed (the same text lives in documentation/unclear-rules.md)
-    "U33": "Which OM control sets a Booking Flag (needed for Book from UK), how to undo it, side effects.",
+    "U33": "The booking-flag change is documented as an existing action (Steps 9, 14) but the OM control is not identified: button/dialog, one order or a selection, confirm, undo, side effects, whether a UK warehouse choice follows.",
     "U36": "Cancellation: the Cancel control (red X) is confirmed; UNKNOWN: what to do when a label or shipment exists, what happens after the click, how the requester is verified.",
     "U37": "Address change: where the address is changed in the OM, who confirms it, what if a label is printed.",
     "U38": "Alternative: alternative what (product/SKU, shipping service, warehouse), who approves it, how it is recorded.",
-    "U39": "Packlist label issue: which warehouse to change to, what 'OK' is, how the order leaves Hold.",
-    "U40": "Germany not sending: where and how German and UK stock are checked in the OM, who confirms before booking from UK.",
-    "U56": "Hold for Step 11: which queues a packlist-issue order can be in, and the filter chips to require (hold_move is fixed to Steps 2, 4, 5).",
+    "U39": "Packlist label issue: how the warehouse change is done in the OM (button/dialog, one order or a selection, confirm), how document names map to OM warehouses, the target rule, what 'OK' is, how the order leaves Hold.",
+    "U40": "Germany not sending: the stock screen is the Products page; unknown which figures are German/UK stock, quantity and combo handling, who confirms, and what if neither has stock.",
+    "U56": "Hold for Step 11: which queues a packlist-issue order can be in (In Progress 'Labelled' and Packing are unconfirmed candidates), and the filter chips to require (hold_move is fixed to Steps 2, 4, 5).",
     "U57": "Finding the order: which reference the message gives (Amazon order number, our number, internal id) and which queues to look in.",
 }
 
@@ -79,29 +86,44 @@ def step_table(kind):
                             "No selector is recorded: red X icons also appear on flag badges in the list rows, so the control must be identified from the "
                             "owner's screenshot, never by the icon alone"),
             "address_change": _step(3, "Change the address as requested", "blocked", "MISSING_CONTROL", True, ["U37"],
-                                    "no address control was found: the only edit icon on the order page is for the customer email"),
+                                    "no address control was found (evidence review 2027-01-01): the address is plain text on the order page and the only edit icon is for the customer "
+                                    "email; no document screenshot shows an address screen; a control that appears only on interaction, elsewhere, or on the sales channel "
+                                    "would not have shown"),
             "alternative": _step(3, "Handle the alternative as requested", "blocked", "MISSING_RULE", True, ["U38"],
-                                 "what an 'alternative' is, and who approves it, is not stated"),
+                                 "the meaning of 'alternative' is not defined anywhere (evidence review 2027-01-01): the document's only mention is the Step 11 line. NOT confirmed, "
+                                 "for Lakshi to choose from: a different product/SKU (the only documented item change is Step 7, wrong-SKU correction via the SKU search link, "
+                                 "U27/U31), a replacement order (the OM has Sources REPLACEMENT and RESEND), a different shipping service, a different warehouse. "
+                                 "Unknown: how the replacement item is identified, who approves it, and the control (none seen on the order page). No meaning is assumed"),
         }[kind]
         return [read, find, act, _step(4, "Tell the requester what was done", "person", "PERSON",
                                        detail="automation never replies; a person answers in Teams/Discord")]
     if wf == "packlist":
         return [read, find,
                 _step(3, "Hold the order", "blocked", "KNOWN_CONTROL_NOT_CONFIGURED", True, ["U56"],
-                      "Move > destination Hold was verified once on a New order; the guarded executor (hold_move) exists only for Steps 2, 4, 5"),
+                      "Move > destination Hold was verified once on a New order; the guarded executor (hold_move) exists only for Steps 2, 4, 5. The source queue for a "
+                      "packlist issue is NOT stated. Evidence only, not confirmed: In Progress has a 'Labelled' sub-tab (has a label, waiting to be picked), Packing is another candidate"),
                 _step(4, "Check the requested warehouse is a real OM warehouse", "automation", "NEEDS_INPUT",
                       detail="a person types the warehouse named in the message (text is never read by automation)"),
-                _step(5, "Change the warehouse", "blocked", "MISSING_CONTROL", True, ["U39"],
-                      "no warehouse control was found: a warehouse is shown as text on the order and exists only as a filter group"),
-                _step(6, "OK", "blocked", "MISSING_RULE", True, ["U39"], "what 'OK' is (a button, a move, a message) is not stated"),
+                _step(5, "Change the warehouse", "blocked", "CONTROL_DOCUMENTED_NOT_IDENTIFIED", True, ["U39"],
+                      "the workflow document describes a warehouse change as an existing OM action (Step 14 choose the warehouse and confirm; Step 20 select the filtered orders "
+                      "and change the warehouse name to Unit 3; Step 34 the same), so it EXISTS; NOT identified in the OM: which button or dialog, whether it works on one order, "
+                      "the confirm step (the order page and the list toolbar show no control named for it). The document's names (Unit 3, Unit 4, Schmutter, Kronen) differ from "
+                      "the OM's (UK Unit3, UK Unit4, Trossingen schmutter str, Trossingen kronen str): the mapping is not confirmed"),
+                _step(6, "OK", "blocked", "MISSING_RULE", True, ["U39"],
+                      "what 'OK' is is not stated. NOT confirmed, for Lakshi: the confirm step of the warehouse choice; a Move out of Hold (the Move dialog offers Inprogress, "
+                      "Hold, Dispatched); booking after the change (the group's message says 'change the warehouse and book')"),
                 _step(7, "Tell the requester what was done", "person", "PERSON", detail="automation never replies")]
     return [read, find,
-            _step(3, "Check German and UK stock in the OM", "blocked", "MISSING_CONTROL", True, ["U40"],
-                  "no stock view was inspected; the values must be supplied by a person who checked"),
+            _step(3, "Check German and UK stock in the OM", "blocked", "SCREEN_IDENTIFIED_RULE_MISSING", True, ["U40"],
+                  "the document's stock screen is the Products page (Step 15, screenshot; the LEDSone app, not the order list): per SKU it shows German Inv, DE Location, "
+                  "UK Stock (Total, Unit 1/2/3/5, Supply) and 30 days sales. Its URL is unknown (U31) and reading it is not approved. UNKNOWN: which figures count as German "
+                  "and UK stock, how the order quantity and combo SKUs (components) are handled, who confirms. The values are supplied by a person who checked"),
             _step(4, "Decide from the checked stock values", "automation", "NEEDS_INPUT",
                   detail="CANDIDATE_BOOK_FROM_UK only if German stock is verified absent AND UK stock verified present"),
-            _step(5, "Book from UK", "blocked", "MISSING_CONTROL", True, ["U33"],
-                  "no Booking Flag control was found on the list or the order page, and no executor exists (step09_flag_update is Book from DE only, disabled)"),
+            _step(5, "Book from UK", "blocked", "CONTROL_DOCUMENTED_NOT_IDENTIFIED", True, ["U33"],
+                  "the document describes a booking-flag change as an existing OM action on a filtered list (Step 9 change to DE; Step 14 change orders without German stock to "
+                  "the UK flag), so it EXISTS; NOT identified in the OM: which button or dialog, one order or a selection, confirm, undo (the order page and list toolbar show none; "
+                  "flag badges have only a remove icon). Unknown whether a UK warehouse choice follows (Step 14). No executor exists (step09_flag_update is Book from DE only, disabled)"),
             _step(6, "Tell the requester what was done", "person", "PERSON", detail="automation never replies")]
 
 
@@ -308,7 +330,7 @@ def plan_from_queue(queue, snapshots=None, handled=(), extras=None):
 def completion_status():
     """A machine-readable status of the three workflows: which steps are automated locally, which are for a person, and exactly which
     OM controls and Lakshi rules are missing."""
-    out, controls, confirmed, rules = {}, [], [], {}
+    out, controls, confirmed, documented, screens, rules = {}, [], [], [], [], {}
     for wf, kinds in (("msg_post", ("cancel", "address_change", "alternative")), ("packlist", ("warehouse_change",)), ("germany", ("no_german_stock",))):
         rows = []
         for k in kinds:
@@ -319,6 +341,10 @@ def completion_status():
                     controls.append({"workflow": wf, "kind": k, "step": s["name"], "state": s["state"], "rules": s["blockers"]})
                 if s["state"] == "CONTROL_CONFIRMED_BEHAVIOUR_UNKNOWN":
                     confirmed.append({"workflow": wf, "kind": k, "step": s["name"], "rules": s["blockers"]})
+                if s["state"] == "CONTROL_DOCUMENTED_NOT_IDENTIFIED":
+                    documented.append({"workflow": wf, "kind": k, "step": s["name"], "rules": s["blockers"]})
+                if s["state"] == "SCREEN_IDENTIFIED_RULE_MISSING":
+                    screens.append({"workflow": wf, "kind": k, "step": s["name"], "rules": s["blockers"]})
                 for b in s["blockers"]:
                     rules[b] = RULES[b]
         out[wf] = rows
@@ -326,7 +352,7 @@ def completion_status():
     for rows in out.values():
         for r in rows:
             count[r["state"]] = count.get(r["state"], 0) + 1
-    return {"workflows": out, "state_counts": count, "missing_om_controls": controls, "confirmed_controls_behaviour_unknown": confirmed, "rules_for_lakshi": dict(sorted(rules.items())),
+    return {"workflows": out, "state_counts": count, "missing_om_controls": controls, "confirmed_controls_behaviour_unknown": confirmed, "documented_controls_not_identified": documented, "screens_identified_rule_missing": screens, "rules_for_lakshi": dict(sorted(rules.items())),
             "can_execute_anything": False}
 
 

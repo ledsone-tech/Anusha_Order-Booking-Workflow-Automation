@@ -92,7 +92,7 @@ class Demo(unittest.TestCase):
         self.assertEqual(step(p, 4)["state"], "DRY_RUN_OK")
         self.assertIn("Duisburg warehouse", step(p, 4)["detail"])
         self.assertTrue(any("already in Hold" in n for n in p["notes"]))
-        self.assertEqual([step(p, 3)["state"], step(p, 5)["state"], step(p, 6)["state"]], ["KNOWN_CONTROL_NOT_CONFIGURED", "MISSING_CONTROL", "MISSING_RULE"])
+        self.assertEqual([step(p, 3)["state"], step(p, 5)["state"], step(p, 6)["state"]], ["KNOWN_CONTROL_NOT_CONFIGURED", "CONTROL_DOCUMENTED_NOT_IDENTIFIED", "MISSING_RULE"])
 
     def test_packlist_with_two_named_warehouses_asks_a_person_and_the_merged_order_is_flagged(self):
         p = [x for x in self.plans("packlist") if x["order_ref"] == mk.PACK2][0]
@@ -104,7 +104,7 @@ class Demo(unittest.TestCase):
         a = [x for x in self.plans("germany") if x["order_ref"] == mk.GERMANY][0]
         b = [x for x in self.plans("germany") if x["order_ref"] == mk.GERMANY2][0]
         self.assertIn("CANDIDATE_BOOK_FROM_UK", step(a, 4)["detail"])
-        self.assertEqual((step(a, 5)["state"], step(a, 5)["blockers"]), ("MISSING_CONTROL", ["U33"]))
+        self.assertEqual((step(a, 5)["state"], step(a, 5)["blockers"]), ("CONTROL_DOCUMENTED_NOT_IDENTIFIED", ["U33"]))
         self.assertIn("PERSON", step(b, 4)["detail"])                        # UK stock absent
         self.assertEqual(step(b, 5)["state"], "NOT_APPLICABLE")
         self.assertTrue(any("evidence only" in n for n in b["notes"]))      # the info flag

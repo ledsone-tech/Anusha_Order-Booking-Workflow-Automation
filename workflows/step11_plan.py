@@ -35,7 +35,7 @@ DOCUMENTED = {
 UNCLEAR = {
     "cancel": ["U36: the Cancel control (red X) is confirmed; still unknown: what to do when a label or shipment exists, what happens after the click, how the requester is verified"],
     "address_change": ["U37: where the address is changed, who confirms it, and what to do when a label is already printed"],
-    "alternative": ["U38: what an 'alternative' is (another product, SKU, shipping service or warehouse) and who approves it"],
+    "alternative": ["U38: what an 'alternative' is (another product/SKU, a replacement order, a shipping service or a warehouse: none is confirmed), how the replacement item is identified, who approves it"],
     "warehouse_change": ["U39: which warehouse to change to, what 'OK' is, and how the order leaves Hold afterwards"],
     "no_german_stock": ["U40: how German and UK stock are checked, and how 'Book from UK' relates to the info flag 'DE out of stock -> UK' (U32)"],
 }
