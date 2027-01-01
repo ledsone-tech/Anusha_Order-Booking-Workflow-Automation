@@ -62,3 +62,15 @@ The four logical channels are `msg`, `post`, `packlist` (Packlist label issue) a
 - No retry (401/403/429/5xx stop the feed, and the other platform still runs), no redirects, 15 s timeout, 2 MB response cap.
 - Secrets are wrapped, never in repr, errors, CLI output or the queue; message text is never stored or echoed; everything lands in the existing `ReviewQueue` with duplicate merging across Teams and Discord, and nothing is executed.
 - Not covered: how a token expires or is rotated, Graph throttling behaviour, attachments, threads/replies on Teams (only top-level channel messages are listed), and real message shapes. These need the first supervised run.
+
+## 6. Message inbox additions (see `step-11-message-inbox.md`)
+- Extra variables: `STEP11_INBOX_DB` (a database file OUTSIDE the repo, on an encrypted disk) and `STEP11_INBOX_APPROVAL` (printed by `python step11_inbox.py approval`; bound to the same platforms and channels).
+- Teams: the inbox also reads thread replies (`GET .../messages/<id>/replies`), which the same read permission covers. Discord: the same bot and permissions (66560).
+- `python step11_inbox.py sync --live` needs both `STEP11_FEEDS_APPROVAL` and `STEP11_INBOX_APPROVAL`. First run on a test channel.
+
+## 7. Threads, forums, scheduling and storage additions (see `step-11-message-inbox.md`)
+- **Discord threads and forum posts:** set `STEP11_DISCORD_GUILD_ID` (the server id; Developer Mode, right-click the server, Copy Server ID) and, if some configured channels are forums, `STEP11_DISCORD_FORUMS=post` (logical names). The same bot and permissions (66560) are enough for public threads; the bot never joins a thread. Private archived threads need Manage Threads and are not read. Both settings change the approval string (re-run `approval`).
+- **Teams replies:** covered by the same read permission; no change.
+- **Storage gate:** `STEP11_INBOX_DISK_ENCRYPTED=yes` is required, set by a person who has confirmed the database folder is on an encrypted disk with restricted access. Run `python step11_inbox.py check-security` first; it must report `ok: true`.
+- **Scheduling (disabled):** `python step11_inbox.py schedule-approval 300` prints the approval for a 300 second interval; the owner sets it as `STEP11_SCHEDULE_APPROVAL`; then `python step11_inbox.py schedule --live --interval 300 --max-runs 3` runs a supervised window in the foreground. Create a file named `<database>.stop` to end it. Nothing is installed as a service or a timed task.
+

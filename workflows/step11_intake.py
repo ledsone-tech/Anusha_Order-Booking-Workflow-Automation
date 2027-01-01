@@ -63,6 +63,13 @@ def extract_refs(text):
     return sorted(strong), sorted(weak - {w for w in weak if any(w in s for s in strong)})
 
 
+def extract_warehouses(text):
+    """The OM warehouse names (exact spelling and case, as in the OM's Filter panel) that a message contains. Only these names are ever
+    kept from a message: they are public option labels, not customer text. Case or spelling variants are NOT matched (a person reads them)."""
+    t = _norm(text)
+    return sorted(w for w in s11.OM_WAREHOUSES if re.search(r"(?<![A-Za-z0-9])" + re.escape(w) + r"(?![A-Za-z0-9])", t))
+
+
 def classify(text, channel_group=None):
     """-> {"kind", "group", "confidence", "flags"}. kind is None when it cannot be decided safely."""
     hits = [k for k, rx in _KIND_PATTERNS.items() if rx.search(text)]
@@ -164,11 +171,15 @@ class ReviewQueue:
             if rec["platform"] not in e["platforms"]:
                 e["platforms"].append(rec["platform"])
             e["flags"] = sorted(set(e["flags"]) | set(rec["flags"]) | {"same request seen more than once: do it once"})
+            e["warehouses"] = sorted(set(e.get("warehouses", [])) | set(rec.get("warehouses", [])))
+            if e.get("review") == "REVIEWED":                                # a new message about something already reviewed: a person looks again
+                e["review"] = "PENDING"
+                e["flags"] = sorted(set(e["flags"]) | {"a new message arrived after this was reviewed: check whether it is a repeat"})
             self._src.add(src)
             self._save()
             return "merged", key
         self.entries[key] = {"status": rec["status"], "kind": rec["kind"], "group": rec["group"], "order_refs": rec["order_refs"],
-                             "weak_refs": rec["weak_refs"], "platforms": [rec["platform"]], "sources": [src],
+                             "weak_refs": rec["weak_refs"], "warehouses": list(rec.get("warehouses", [])), "platforms": [rec["platform"]], "sources": [src],
                              "fingerprint": rec["fingerprint"], "flags": sorted(rec["flags"]), "review": "PENDING",
                              "executed": False, "automated": False}
         self._fp[rec["fingerprint"]] = key
@@ -216,7 +227,7 @@ def process(platform, raw, group_map):
     refs = strong
     key = ("ref:%s|%s" % (refs[0], c["kind"])) if (len(refs) == 1 and c["kind"]) else "fp:" + fp
     return {"source": src, "platform": platform, "key": key, "fingerprint": fp, "status": status, "kind": c["kind"],
-            "group": c["group"], "order_refs": refs, "weak_refs": weak, "flags": flags}, None
+            "group": c["group"], "order_refs": refs, "weak_refs": weak, "warehouses": extract_warehouses(text), "flags": flags}, None
 
 
 def run_intake(feeds, queue, group_map=None):

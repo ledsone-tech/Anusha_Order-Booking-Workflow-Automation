@@ -325,7 +325,9 @@ class Integration(unittest.TestCase):
         for feed in sc.build_feeds(approved(), t):
             self.assertIs(si.check_feed(feed), feed)
             public = [n for n in dir(feed) if not n.startswith("_")]
-            self.assertEqual(sorted(public), ["fetch", "last_warnings", "platform"])
+            self.assertLessEqual(set(public), {"channels", "fetch", "last_warnings", "platform", "read_channel", "read_replies", "forums", "threads_enabled",
+                                               "list_active_threads", "list_archived_threads", "read_thread"})
+            self.assertTrue({"fetch", "platform"} <= set(public))
 
 
 class RealTransportWithFakeOpener(unittest.TestCase):

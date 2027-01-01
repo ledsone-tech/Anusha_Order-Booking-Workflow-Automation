@@ -14,6 +14,9 @@ the message text (it can hold customer addresses); the kind is chosen by the per
 import phase2_plan as p2
 
 SOURCES = ("Teams", "Discord")
+# The warehouse names in the OM's Filter panel (read-only inspection 2027-01-01). "No Warehouse" is a filter value, not a place.
+OM_WAREHOUSES = ("UK Unit3", "France1", "Netherlands1", "Canada1", "Duisburg warehouse", "UK Unit18", "Trossingen schmutter str", "UK Unit4",
+                 "Trossingen kronen str", "US1", "F2&F3")
 GROUP_ALIASES = {"msg": "msg_post", "post": "msg_post", "msg_post": "msg_post",
                  "packlist_label_issue": "packlist_label_issue", "germany_not_sending": "germany_not_sending"}
 KINDS = {"msg_post": ("cancel", "address_change", "alternative"),
