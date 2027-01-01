@@ -77,7 +77,7 @@ class Demo(unittest.TestCase):
         (p,) = self.plans("msg_post", "cancel")
         self.assertEqual(sorted(p["message_ids"]), ["Discord:MOCK-M6", "Teams:MOCK-M1"])
         self.assertTrue(p["irreversible"])
-        self.assertEqual((step(p, 3)["state"], p["located"]["queue"]), ("MISSING_CONTROL", "In Progress"))
+        self.assertEqual((step(p, 3)["state"], p["located"]["queue"]), ("CONTROL_CONFIRMED_BEHAVIOUR_UNKNOWN", "In Progress"))
 
     def test_the_address_change_warns_that_a_label_exists(self):
         (p,) = self.plans("msg_post", "address_change")

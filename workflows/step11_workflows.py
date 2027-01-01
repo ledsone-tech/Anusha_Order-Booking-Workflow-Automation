@@ -9,6 +9,8 @@ For each request it produces an ordered list of steps. Every step says WHO does 
   PERSON                           only a person can do it (we have no Teams/Discord access and must not send messages)
   NEEDS_INPUT                      a value or snapshot a person must supply first
   KNOWN_CONTROL_NOT_CONFIGURED     the OM control was seen working once, but no guarded executor exists for this workflow
+  CONTROL_CONFIRMED_BEHAVIOUR_UNKNOWN  the owner confirmed the control exists (Cancel = red X); what it does after the click, and what a
+                                   label or shipment changes, is not known and is not guessed
   MISSING_CONTROL                  no OM control was found in the read-only inspections: NOT guessed
   MISSING_RULE                     the business rule is not given: NOT guessed
 A plan can NEVER be executed from here (`can_execute` is always False, `executed` always 0). It lists the blockers by their rule id
@@ -39,6 +41,9 @@ OM_EVIDENCE = {
     "booking_flags": ["Book from CA", "Book from DE", "Book from FR", "Book from NL", "Book from UK", "Book from US"],   # shown as plain badges
     "info_flags": ["DE out of stock → UK"],                                        # meaning unverified (U32, U34)
     "views": ["Wrong Sku", "Amazon Cancel Request"],                                    # 'Some Filters' entries; what they select is unverified
+    # OWNER-CONFIRMED from an OM screenshot (2027-01-01); we have not clicked or inspected either control ourselves:
+    "cancel_control": "the red X is the Cancel button",
+    "delete_control": "the red trash-bin is a separate Delete action (never to be used for a cancellation request)",
 }
 INFO_FLAG_DE_OUT = "DE out of stock → UK"
 WAREHOUSE_TARGETS = s11.OM_WAREHOUSES                      # the OM's options without "No Warehouse" (a filter value, not a place)
@@ -47,7 +52,7 @@ SNAPSHOT_MAX_AGE_S = 1800
 
 RULES = {   # every blocker id used below -> what is needed (the same text lives in documentation/unclear-rules.md)
     "U33": "Which OM control sets a Booking Flag (needed for Book from UK), how to undo it, side effects.",
-    "U36": "Cancellation: how it is done in the OM, how the requester is verified, what if a label or shipment exists.",
+    "U36": "Cancellation: the Cancel control (red X) is confirmed; UNKNOWN: what to do when a label or shipment exists, what happens after the click, how the requester is verified.",
     "U37": "Address change: where the address is changed in the OM, who confirms it, what if a label is printed.",
     "U38": "Alternative: alternative what (product/SKU, shipping service, warehouse), who approves it, how it is recorded.",
     "U39": "Packlist label issue: which warehouse to change to, what 'OK' is, how the order leaves Hold.",
@@ -68,9 +73,11 @@ def step_table(kind):
     find = _step(2, "Find the order in the OM (read-only)", "automation", "READY", blockers=(), detail="looked up by order number in supplied list snapshots")
     if wf == "msg_post":
         act = {
-            "cancel": _step(3, "Cancel the order as requested", "blocked", "MISSING_CONTROL", True, ["U36"],
-                            "no cancel control was found: the order page has only %s; the list toolbar's Delete must never be used; "
-                            "an 'Amazon Cancel Request' view exists but what it selects is unverified" % ", ".join(OM_EVIDENCE["order_page_buttons"])),
+            "cancel": _step(3, "Cancel the order as requested", "blocked", "CONTROL_CONFIRMED_BEHAVIOUR_UNKNOWN", True, ["U36"],
+                            "the Cancel control is the red X (confirmed by the owner from a screenshot); the red trash-bin is a separate Delete and is never used. "
+                            "UNKNOWN: what a label or shipment changes, what happens after the click (confirmation, status), who verifies the requester. "
+                            "No selector is recorded: red X icons also appear on flag badges in the list rows, so the control must be identified from the "
+                            "owner's screenshot, never by the icon alone"),
             "address_change": _step(3, "Change the address as requested", "blocked", "MISSING_CONTROL", True, ["U37"],
                                     "no address control was found: the only edit icon on the order page is for the customer email"),
             "alternative": _step(3, "Handle the alternative as requested", "blocked", "MISSING_RULE", True, ["U38"],
@@ -301,7 +308,7 @@ def plan_from_queue(queue, snapshots=None, handled=(), extras=None):
 def completion_status():
     """A machine-readable status of the three workflows: which steps are automated locally, which are for a person, and exactly which
     OM controls and Lakshi rules are missing."""
-    out, controls, rules = {}, [], {}
+    out, controls, confirmed, rules = {}, [], [], {}
     for wf, kinds in (("msg_post", ("cancel", "address_change", "alternative")), ("packlist", ("warehouse_change",)), ("germany", ("no_german_stock",))):
         rows = []
         for k in kinds:
@@ -310,6 +317,8 @@ def completion_status():
                 rows.append({"kind": k, "n": s["n"], "name": s["name"], "state": s["state"], "blockers": s["blockers"]})
                 if s["state"] in ("MISSING_CONTROL", "KNOWN_CONTROL_NOT_CONFIGURED"):
                     controls.append({"workflow": wf, "kind": k, "step": s["name"], "state": s["state"], "rules": s["blockers"]})
+                if s["state"] == "CONTROL_CONFIRMED_BEHAVIOUR_UNKNOWN":
+                    confirmed.append({"workflow": wf, "kind": k, "step": s["name"], "rules": s["blockers"]})
                 for b in s["blockers"]:
                     rules[b] = RULES[b]
         out[wf] = rows
@@ -317,7 +326,7 @@ def completion_status():
     for rows in out.values():
         for r in rows:
             count[r["state"]] = count.get(r["state"], 0) + 1
-    return {"workflows": out, "state_counts": count, "missing_om_controls": controls, "rules_for_lakshi": dict(sorted(rules.items())),
+    return {"workflows": out, "state_counts": count, "missing_om_controls": controls, "confirmed_controls_behaviour_unknown": confirmed, "rules_for_lakshi": dict(sorted(rules.items())),
             "can_execute_anything": False}
 
 

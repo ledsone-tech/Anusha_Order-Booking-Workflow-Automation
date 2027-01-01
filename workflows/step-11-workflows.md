@@ -8,13 +8,14 @@ Code: `workflows/step11_workflows.py` (plans), `step11_plan.py` and `phase2_plan
 ## How a request becomes a plan
 Teams/Discord message (a person pastes a record, or the mock/gated feeds and `step11_intake` queue it) -> a CLASSIFIED entry with ONE strong order reference -> `request_from_queue_entry` -> `plan_request` -> an ordered step list. Uncertain entries (no/weak/several references, ambiguous kind, unmapped channel) stay with a person. The same request on Teams AND Discord is one plan listing both messages. Steps where the order is looked up use `locate_order` on list snapshots a person/the read-only reader captured: exactly one row with that order number, else NOT_FOUND or AMBIGUOUS (never guessed).
 
-## Completion status (25 steps across the workflows)
+## Completion status (25 steps across the workflows; updated 2027-01-01 for the confirmed Cancel control)
 | State | Count | Meaning |
 |---|---|---|
 | READY (done in the dry run) | 5 | locate the order (read-only, by order number) |
 | NEEDS_INPUT | 2 | a person supplies the requested warehouse / the checked stock values; then the local check runs |
 | PERSON | 10 | read the request, tell the requester: no Teams/Discord access is built, nothing is sent |
-| MISSING_CONTROL | 5 | no OM control was found |
+| MISSING_CONTROL | 4 | no OM control was found |
+| CONTROL_CONFIRMED_BEHAVIOUR_UNKNOWN | 1 | the owner confirmed the control (Cancel = red X); what a label or shipment changes and what happens after the click are unknown |
 | MISSING_RULE | 2 | the business rule is not stated |
 | KNOWN_CONTROL_NOT_CONFIGURED | 1 | the control was seen working once, no guarded executor is configured for this workflow |
 
@@ -23,7 +24,7 @@ Teams/Discord message (a person pastes a record, or the mock/gated feeds and `st
 |---|---|---|
 | Read the request | PERSON | no access |
 | Find the order | READY | U57 if not found |
-| Cancel | MISSING_CONTROL | **U36**. The order page has only Amazon Buy Shipping, Create shipment, Leave; the list toolbar's Delete must never be used; an "Amazon Cancel Request" view exists but what it selects is unverified. Irreversible: never auto-approved. |
+| Cancel | **CONTROL_CONFIRMED_BEHAVIOUR_UNKNOWN** | **U36**. Owner-confirmed from an OM screenshot: the **red X is Cancel**, the **red trash-bin is a separate Delete** (never used). We have not clicked or inspected it and hold no selector; red X icons also appear on flag badges in list rows, so it must be identified from the screenshot, not by the icon. UNKNOWN: what to do when a label or shipment exists, what happens after the click, requester verification. Irreversible: never auto-approved. |
 | Address change | MISSING_CONTROL | **U37**. The only edit icon on the order page is for the customer email. |
 | Alternative | MISSING_RULE | **U38**. What an "alternative" is and who approves it. |
 | Tell the requester | PERSON | automation never replies |
@@ -47,11 +48,11 @@ The documented order (Hold, then warehouse, then OK) is kept and tested.
 | **Book from UK** | MISSING_CONTROL | **U33**. No Booking Flag control was found on the list or order page; `step09_flag_update` is Book from DE only and disabled (`LIVE_WRITES_BUILT = False`). |
 
 ## What is missing, exactly
-**OM controls (nothing to click has been found or approved):** cancel an order (U36); change an address (U37); change a warehouse (U39); see German/UK stock (U40); set Booking Flag Book from UK (U33); plus, for Hold, a configured and guarded executor for these orders (U56).
+**OM controls (nothing to click has been found or approved):** change an address (U37); change a warehouse (U39); see German/UK stock (U40); set Booking Flag Book from UK (U33); plus, for Hold, a configured and guarded executor for these orders (U56).
 **Lakshi rules:** U36 cancel procedure and requester verification; U37 address change procedure; U38 what an alternative is; U39 target warehouse and what "OK" is; U40 how stock is checked and who confirms; U56 which queues/chips may be moved to Hold for a packlist issue; U57 which reference the message gives and where to look. Also U41-U44 (how messages reach us, channel names, wording, access) for the intake side.
 
 ## To finish these workflows live (nothing below is done)
-1. Lakshi answers U36-U40, U56, U57.
+1. Lakshi answers the open questions in `documentation/lakshi-step11-open-questions.md` (U36 partly, U37-U40, U56, U57).
 2. The OM owner shows (or approves a read-only look at) the controls for cancel, address, warehouse, stock and Booking Flag, one named page at a time.
 3. A guarded executor per workflow is then built like `hold_move` (fresh read, exact checks, one order, read-back, no retry), tested on mocks, and only run after a separate explicit approval for one named order.
 
@@ -76,7 +77,7 @@ What the dry run now guards (each is tested):
 **BLOCKED, not invented:**
 | Blocked item | Needs | Rule |
 |---|---|---|
-| Cancel the order | the OM control, the procedure, requester verification, label/shipment handling | U36 |
+| Cancel the order | control CONFIRMED (red X); still needed: label/shipment handling, post-click behaviour, requester verification | U36 |
 | Change the address | the OM control, who confirms, label handling | U37 |
 | Handle an alternative | the meaning and the approver | U38 |
 | Hold the order (packlist) | the queues and filter chips to require; a configured guarded executor | U56 |
@@ -85,4 +86,16 @@ What the dry run now guards (each is tested):
 | Book from UK | the Booking Flag control, undo, side effects, an executor | U33 |
 | Which reference and which queues to search | what staff write; the queues | U57 |
 Once each answer exists the remaining work is one guarded executor per workflow (fresh read, exact checks, one order, read-back, no retry, plan-bound approval), tested on mocks, then a separate approval for one named order. No executor is built or configured now, on purpose.
+
+## Audit of the seven clarification questions against the evidence (2027-01-01)
+| # | Question | Status | What is still unanswered |
+|---|---|---|---|
+| 1 | Cancel; what if a label exists | PARTLY ANSWERED | Control confirmed (red X). Unknown: label/shipment handling, post-click behaviour, requester verification (U36). |
+| 2 | Where is the address edited | UNANSWERED | Screen, button, label case, who confirms (U37). Only the email edit icon was seen. |
+| 3 | What is an alternative | UNANSWERED | Meaning, who decides, where (U38). |
+| 4 | Hold from which status; where is the warehouse changed | UNANSWERED | Source queues (U56), the warehouse control (U39). The Hold move itself was verified once; the warehouse control was not seen. |
+| 5 | What is "OK" | UNANSWERED | Button, move or message; release from Hold and to which status (U39). |
+| 6 | How stock is verified; where Book from UK is set | UNANSWERED | Stock screen, who confirms (U40); the Booking Flag control, undo, and the meaning of the info flag (U33). |
+| 7 | Which reference; which queues | UNANSWERED | What staff write and which queues to search (U57). The local lookup matches the order number on list rows. |
+The questions Lakshi still has to answer, without the confirmed facts, are in `documentation/lakshi-step11-open-questions.md`.
 

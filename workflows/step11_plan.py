@@ -33,7 +33,7 @@ DOCUMENTED = {
     "no_german_stock": ["Check the stock in the OM", "Book from UK"],
 }
 UNCLEAR = {
-    "cancel": ["U36: how a cancellation is done in the OM, how the requester is verified, and what to do when a label or shipment already exists"],
+    "cancel": ["U36: the Cancel control (red X) is confirmed; still unknown: what to do when a label or shipment exists, what happens after the click, how the requester is verified"],
     "address_change": ["U37: where the address is changed, who confirms it, and what to do when a label is already printed"],
     "alternative": ["U38: what an 'alternative' is (another product, SKU, shipping service or warehouse) and who approves it"],
     "warehouse_change": ["U39: which warehouse to change to, what 'OK' is, and how the order leaves Hold afterwards"],

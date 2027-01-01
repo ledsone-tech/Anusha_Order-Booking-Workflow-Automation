@@ -91,7 +91,7 @@ class Locate(unittest.TestCase):
 
 class MsgPost(unittest.TestCase):
     def test_each_kind_has_four_steps_and_the_action_step_is_blocked_by_its_rule(self):
-        expect = {"cancel": ("MISSING_CONTROL", ["U36"]), "address_change": ("MISSING_CONTROL", ["U37"]), "alternative": ("MISSING_RULE", ["U38"])}
+        expect = {"cancel": ("CONTROL_CONFIRMED_BEHAVIOUR_UNKNOWN", ["U36"]), "address_change": ("MISSING_CONTROL", ["U37"]), "alternative": ("MISSING_RULE", ["U38"])}
         for kind, (state, blockers) in expect.items():
             with self.subTest(kind=kind):
                 p = wf.plan_request(req(kind, REF_CANCEL))
@@ -106,8 +106,10 @@ class MsgPost(unittest.TestCase):
         p = wf.plan_request(req("cancel", REF_CANCEL))
         self.assertTrue(p["irreversible"])
         d = step(p, 3)["detail"]
-        self.assertIn("Amazon Buy Shipping", d)
-        self.assertIn("Delete must never be used", d)
+        self.assertIn("red X", d)
+        self.assertIn("red trash-bin is a separate Delete and is never used", d)
+        self.assertIn("never by the icon alone", d)
+        self.assertIn("UNKNOWN", d)
         self.assertFalse(wf.plan_request(req("alternative", REF_CANCEL))["irreversible"])
 
     def test_address_evidence_is_only_the_email_edit_icon(self):
@@ -336,20 +338,21 @@ class Status(unittest.TestCase):
     def test_the_completion_matrix_is_exact(self):
         st = wf.completion_status()
         self.assertFalse(st["can_execute_anything"])
-        self.assertEqual(st["state_counts"], {"PERSON": 10, "READY": 5, "MISSING_CONTROL": 5, "MISSING_RULE": 2,
+        self.assertEqual(st["state_counts"], {"PERSON": 10, "READY": 5, "MISSING_CONTROL": 4, "MISSING_RULE": 2, "CONTROL_CONFIRMED_BEHAVIOUR_UNKNOWN": 1,
                                               "KNOWN_CONTROL_NOT_CONFIGURED": 1, "NEEDS_INPUT": 2})
         self.assertEqual(sum(st["state_counts"].values()), 25)
         self.assertEqual(sorted(st["rules_for_lakshi"]), ["U33", "U36", "U37", "U38", "U39", "U40", "U56"])
 
     def test_the_missing_controls_are_listed_with_their_rules(self):
         miss = {(c["workflow"], c["kind"], c["step"]): c["rules"] for c in wf.completion_status()["missing_om_controls"]}
-        self.assertEqual(miss[("msg_post", "cancel", "Cancel the order as requested")], ["U36"])
+        self.assertNotIn(("msg_post", "cancel", "Cancel the order as requested"), miss)        # the control is confirmed, no longer missing
+        self.assertEqual([c["step"] for c in wf.completion_status()["confirmed_controls_behaviour_unknown"]], ["Cancel the order as requested"])
         self.assertEqual(miss[("msg_post", "address_change", "Change the address as requested")], ["U37"])
         self.assertEqual(miss[("packlist", "warehouse_change", "Hold the order")], ["U56"])
         self.assertEqual(miss[("packlist", "warehouse_change", "Change the warehouse")], ["U39"])
         self.assertEqual(miss[("germany", "no_german_stock", "Check German and UK stock in the OM")], ["U40"])
         self.assertEqual(miss[("germany", "no_german_stock", "Book from UK")], ["U33"])
-        self.assertEqual(len(miss), 6)
+        self.assertEqual(len(miss), 5)
 
     def test_no_step_of_any_workflow_is_executable(self):
         for kind in wf.WORKFLOW_OF_KIND:
