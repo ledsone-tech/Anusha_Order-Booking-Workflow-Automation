@@ -221,7 +221,7 @@ def process(platform, raw, group_map):
 
 def run_intake(feeds, queue, group_map=None):
     """Fetch every feed (read-only), classify, and add to the queue. Returns counts; executes and sends nothing."""
-    out = {"status": "OK", "new": 0, "merged": 0, "seen": 0, "refused": [], "errors": [], "uncertain": 0,
+    out = {"status": "OK", "new": 0, "merged": 0, "seen": 0, "refused": [], "errors": [], "warnings": [], "uncertain": 0,
            "actions_executed": 0, "messages_sent": 0, "orders_changed": 0}
     if not isinstance(queue, ReviewQueue):
         return {"status": "STOP", "reason": "a ReviewQueue is needed", "actions_executed": 0}
@@ -238,6 +238,7 @@ def run_intake(feeds, queue, group_map=None):
             out["errors"].append("%s: feed returned a non-list" % feed.platform)
             out["status"] = "PARTIAL"
             continue
+        out["warnings"] += list(getattr(feed, "last_warnings", []) or [])
         batch += [(feed.platform, m) for m in msgs]
     if len(batch) > MAX_PER_RUN:
         return {"status": "STOP", "reason": "%d messages exceed the cap of %d" % (len(batch), MAX_PER_RUN), "actions_executed": 0}
